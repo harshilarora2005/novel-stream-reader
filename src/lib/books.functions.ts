@@ -134,6 +134,9 @@ export const importUrl = createServerFn({ method: "POST" })
       sleep,
     } = await import("./extract.server");
 
+    const log = makeLog();
+    log.add("info", `Opening ${host(data.url)}`);
+
     const first = await fetchPage(data.url);
     const meta = pageMeta(first.html, first.finalUrl);
     const links = findChapterLinks(first.html, first.finalUrl);
@@ -152,30 +155,44 @@ export const importUrl = createServerFn({ method: "POST" })
       targets.push({ url: first.finalUrl });
     }
 
+    log.add(
+      "ok",
+      isIndex
+        ? `Contents page detected — ${links.length} chapter links`
+        : "Single chapter detected — following “next chapter” links",
+    );
+    log.add("info", `Title: ${meta.title || "unknown"} · Author: ${meta.author || "unknown"}`);
+
     type Extracted = Awaited<ReturnType<typeof extractFromHtml>>;
     const collected: Extracted[] = [];
     let nextUrl: string | null = null;
 
     if (mode === "index") {
-      collected.push(
-        ...(await (async () => {
-          const out: Extracted[] = [];
-          for (const [i, t] of targets.entries()) {
-            try {
-              const page = i === 0 && t.url === first.finalUrl ? first : await fetchPage(t.url);
-              const ex = extractFromHtml(page.html, t.url);
-              if (t.title && t.title.length > 2) ex.title = t.title;
-              if (ex.words > 60) out.push(ex);
-            } catch {
-              /* skip unreachable chapter */
-            }
-            await sleep(DELAY_MS);
+      for (const [i, t] of targets.entries()) {
+        try {
+          const page = i === 0 && t.url === first.finalUrl ? first : await fetchPage(t.url);
+          const ex = extractFromHtml(page.html, t.url);
+          if (t.title && t.title.length > 2) ex.title = t.title;
+          if (ex.words > 60) {
+            collected.push(ex);
+            log.add(
+              ex.flagged ? "warn" : "ok",
+              `${collected.length}. ${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+            );
+          } else {
+            log.add("warn", `Skipped ${t.title || t.url} — too little text`);
           }
-          return out;
-        })()),
-      );
+        } catch {
+          log.add("warn", `Could not load ${t.url}`);
+        }
+        await sleep(DELAY_MS);
+      }
     } else {
       collected.push(selfExtract);
+      log.add(
+        selfExtract.flagged ? "warn" : "ok",
+        `1. ${selfExtract.title} — ${selfExtract.words} words${selfExtract.flagged ? " (looks short)" : ""}`,
+      );
       let cursor = findNextLink(first.html, first.finalUrl);
       const seen = new Set([first.finalUrl]);
       while (cursor && !seen.has(cursor)) {
@@ -184,9 +201,18 @@ export const importUrl = createServerFn({ method: "POST" })
         try {
           const page = await fetchPage(cursor);
           const ex = extractFromHtml(page.html, cursor);
-          if (ex.words > 60) collected.push(ex);
+          if (ex.words > 60) {
+            collected.push(ex);
+            log.add(
+              ex.flagged ? "warn" : "ok",
+              `${collected.length}. ${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+            );
+          } else {
+            log.add("warn", "Skipped a page with too little text");
+          }
           cursor = findNextLink(page.html, page.finalUrl);
         } catch {
+          log.add("warn", "A chapter link failed to load — stopping here");
           break;
         }
       }
@@ -209,6 +235,7 @@ export const importUrl = createServerFn({ method: "POST" })
     if ((existing ?? []).some((b: { slug: string }) => b.slug === slug)) {
       slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     }
+
 
     const { data: inserted, error: insErr } = await context.supabase
       .from("books")
