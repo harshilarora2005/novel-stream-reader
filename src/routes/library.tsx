@@ -72,12 +72,12 @@ function Library() {
 
   const importer = useMutation({
     mutationFn: (link: string) => runImport({ data: { url: link } }),
-    onSuccess: async (res) => {
+    onSuccess: async () => {
       setUrl("");
       await queryClient.invalidateQueries({ queryKey: ["books"] });
-      navigate({ to: "/book/$slug", params: { slug: res.slug } });
     },
   });
+
 
   async function signOut() {
     await queryClient.cancelQueries();
