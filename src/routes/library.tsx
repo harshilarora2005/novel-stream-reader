@@ -180,6 +180,8 @@ function Library() {
             {(importer.error as Error).message || "That link couldn't be read."}
           </p>
         )}
+        <FetchLog lines={importer.data?.log} title="Import log" />
+
       </section>
 
       <section className="mx-auto max-w-[960px] px-5 py-8 sm:px-6 sm:py-10">
