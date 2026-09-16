@@ -183,6 +183,14 @@ function Library() {
           </p>
         )}
         <FetchLog lines={importer.data?.log} title="Import log" />
+        {importer.data && (
+          <Button asChild size="sm" className="mt-3">
+            <Link to="/book/$slug" params={{ slug: importer.data.slug }}>
+              Open “{importer.data.chapters} chapters” <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        )}
+
 
       </section>
 
