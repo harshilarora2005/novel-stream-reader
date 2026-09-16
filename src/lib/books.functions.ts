@@ -358,8 +358,12 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
       .select("id,next_url")
       .eq("slug", data.slug)
       .maybeSingle();
+    const log = makeLog();
     if (!book) throw new Error("Book not found.");
-    if (!book.next_url) return { added: 0, next: false };
+    if (!book.next_url) {
+      log.add("info", "No following chapter link stored for this book");
+      return { added: 0, next: false, log: log.lines };
+    }
 
     const { data: existing } = await context.supabase
       .from("chapters")
@@ -375,6 +379,7 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
     let cursor: string | null = book.next_url;
     let added = 0;
     const limit = data.limit ?? 25;
+    log.add("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
 
     while (cursor && !seen.has(cursor) && added < limit) {
       seen.add(cursor);
@@ -393,11 +398,18 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
             flagged: ex.flagged,
           });
           if (error) throw new Error(error.message);
+          log.add(
+            ex.flagged ? "warn" : "ok",
+            `${n}. ${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+          );
           n += 1;
           added += 1;
+        } else {
+          log.add("warn", "Skipped a page with too little text");
         }
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
+        log.add("warn", "A chapter link failed to load — stopping here");
         break;
       }
       await sleep(DELAY_MS);
@@ -408,7 +420,15 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
       .update({ next_url: cursor, updating: Boolean(cursor) } as never)
       .eq("id", book.id);
 
-    return { added, next: Boolean(cursor) };
+    log.add(
+      added ? "ok" : "info",
+      added
+        ? `Added ${added} chapter${added === 1 ? "" : "s"}${cursor ? " · more still waiting" : " · caught up"}`
+        : "Nothing new to add",
+    );
+
+    return { added, next: Boolean(cursor), log: log.lines };
+
   });
 
 /** Move a chapter directly to a target position, keeping the unique ordering intact. */
