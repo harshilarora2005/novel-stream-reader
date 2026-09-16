@@ -270,7 +270,15 @@ export const importUrl = createServerFn({ method: "POST" })
     const { error: chErr } = await context.supabase.from("chapters").insert(rows);
     if (chErr) throw new Error(chErr.message);
 
-    return { slug: inserted.slug, chapters: rows.length, mode };
+    const flagged = rows.filter((r) => r.flagged).length;
+    log.add(
+      "ok",
+      `Saved ${rows.length} chapter${rows.length === 1 ? "" : "s"}${flagged ? ` · ${flagged} flagged for review` : ""}`,
+    );
+    if (nextUrl) log.add("info", "More chapters may exist — “Fetch newer chapters” will follow them");
+
+    return { slug: inserted.slug, chapters: rows.length, mode, log: log.lines };
+
   });
 
 /** Append one chapter from a single chapter link. */
