@@ -48,6 +48,30 @@ export type PrefsData = z.infer<typeof prefsSchema>;
 
 const DELAY_MS = 450;
 
+export type FetchLogLine = { ms: number; kind: "info" | "ok" | "warn"; msg: string };
+
+/** Collects a short, user-readable trace of what the fetcher did. */
+function makeLog(limit = 120) {
+  const started = Date.now();
+  const lines: FetchLogLine[] = [];
+  return {
+    lines,
+    add(kind: FetchLogLine["kind"], msg: string) {
+      lines.push({ ms: Date.now() - started, kind, msg });
+      if (lines.length > limit) lines.splice(1, 1);
+    },
+  };
+}
+
+function host(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+
 export const listBooks = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -110,6 +134,9 @@ export const importUrl = createServerFn({ method: "POST" })
       sleep,
     } = await import("./extract.server");
 
+    const log = makeLog();
+    log.add("info", `Opening ${host(data.url)}`);
+
     const first = await fetchPage(data.url);
     const meta = pageMeta(first.html, first.finalUrl);
     const links = findChapterLinks(first.html, first.finalUrl);
@@ -128,30 +155,44 @@ export const importUrl = createServerFn({ method: "POST" })
       targets.push({ url: first.finalUrl });
     }
 
+    log.add(
+      "ok",
+      isIndex
+        ? `Contents page detected — ${links.length} chapter links`
+        : "Single chapter detected — following “next chapter” links",
+    );
+    log.add("info", `Title: ${meta.title || "unknown"} · Author: ${meta.author || "unknown"}`);
+
     type Extracted = Awaited<ReturnType<typeof extractFromHtml>>;
     const collected: Extracted[] = [];
     let nextUrl: string | null = null;
 
     if (mode === "index") {
-      collected.push(
-        ...(await (async () => {
-          const out: Extracted[] = [];
-          for (const [i, t] of targets.entries()) {
-            try {
-              const page = i === 0 && t.url === first.finalUrl ? first : await fetchPage(t.url);
-              const ex = extractFromHtml(page.html, t.url);
-              if (t.title && t.title.length > 2) ex.title = t.title;
-              if (ex.words > 60) out.push(ex);
-            } catch {
-              /* skip unreachable chapter */
-            }
-            await sleep(DELAY_MS);
+      for (const [i, t] of targets.entries()) {
+        try {
+          const page = i === 0 && t.url === first.finalUrl ? first : await fetchPage(t.url);
+          const ex = extractFromHtml(page.html, t.url);
+          if (t.title && t.title.length > 2) ex.title = t.title;
+          if (ex.words > 60) {
+            collected.push(ex);
+            log.add(
+              ex.flagged ? "warn" : "ok",
+              `${collected.length}. ${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+            );
+          } else {
+            log.add("warn", `Skipped ${t.title || t.url} — too little text`);
           }
-          return out;
-        })()),
-      );
+        } catch {
+          log.add("warn", `Could not load ${t.url}`);
+        }
+        await sleep(DELAY_MS);
+      }
     } else {
       collected.push(selfExtract);
+      log.add(
+        selfExtract.flagged ? "warn" : "ok",
+        `1. ${selfExtract.title} — ${selfExtract.words} words${selfExtract.flagged ? " (looks short)" : ""}`,
+      );
       let cursor = findNextLink(first.html, first.finalUrl);
       const seen = new Set([first.finalUrl]);
       while (cursor && !seen.has(cursor)) {
@@ -160,9 +201,18 @@ export const importUrl = createServerFn({ method: "POST" })
         try {
           const page = await fetchPage(cursor);
           const ex = extractFromHtml(page.html, cursor);
-          if (ex.words > 60) collected.push(ex);
+          if (ex.words > 60) {
+            collected.push(ex);
+            log.add(
+              ex.flagged ? "warn" : "ok",
+              `${collected.length}. ${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+            );
+          } else {
+            log.add("warn", "Skipped a page with too little text");
+          }
           cursor = findNextLink(page.html, page.finalUrl);
         } catch {
+          log.add("warn", "A chapter link failed to load — stopping here");
           break;
         }
       }
@@ -185,6 +235,7 @@ export const importUrl = createServerFn({ method: "POST" })
     if ((existing ?? []).some((b: { slug: string }) => b.slug === slug)) {
       slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     }
+
 
     const { data: inserted, error: insErr } = await context.supabase
       .from("books")
@@ -219,7 +270,15 @@ export const importUrl = createServerFn({ method: "POST" })
     const { error: chErr } = await context.supabase.from("chapters").insert(rows);
     if (chErr) throw new Error(chErr.message);
 
-    return { slug: inserted.slug, chapters: rows.length, mode };
+    const flagged = rows.filter((r) => r.flagged).length;
+    log.add(
+      "ok",
+      `Saved ${rows.length} chapter${rows.length === 1 ? "" : "s"}${flagged ? ` · ${flagged} flagged for review` : ""}`,
+    );
+    if (nextUrl) log.add("info", "More chapters may exist — “Fetch newer chapters” will follow them");
+
+    return { slug: inserted.slug, chapters: rows.length, mode, log: log.lines };
+
   });
 
 /** Append one chapter from a single chapter link. */
@@ -248,9 +307,17 @@ export const addChapterUrl = createServerFn({ method: "POST" })
       throw new Error("That chapter is already in this book.");
     }
 
+    const log = makeLog();
+    log.add("info", `Opening ${host(data.url)}`);
     const page = await fetchPage(data.url);
     const ex = extractFromHtml(page.html, page.finalUrl);
-    if (ex.words < 60) throw new Error("Nothing readable was found on that page.");
+    if (ex.words < 60) {
+      throw new Error("Nothing readable was found on that page.");
+    }
+    log.add(
+      ex.flagged ? "warn" : "ok",
+      `${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+    );
 
     const n = (rows[0]?.n ?? 0) + 1;
     const { error } = await context.supabase.from("chapters").insert({
@@ -264,14 +331,17 @@ export const addChapterUrl = createServerFn({ method: "POST" })
       flagged: ex.flagged,
     });
     if (error) throw new Error(error.message);
+    log.add("ok", `Saved as chapter ${n}`);
 
     const next = findNextLink(page.html, page.finalUrl);
     await context.supabase
       .from("books")
       .update({ next_url: next, updating: Boolean(next) } as never)
       .eq("id", book.id);
+    log.add("info", next ? "A following chapter link was found" : "No following chapter link found");
 
-    return { added: 1, title: ex.title, next: Boolean(next) };
+    return { added: 1, title: ex.title, next: Boolean(next), log: log.lines };
+
   });
 
 /** Follow the stored "next chapter" link to pull in newly published chapters. */
@@ -288,8 +358,12 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
       .select("id,next_url")
       .eq("slug", data.slug)
       .maybeSingle();
+    const log = makeLog();
     if (!book) throw new Error("Book not found.");
-    if (!book.next_url) return { added: 0, next: false };
+    if (!book.next_url) {
+      log.add("info", "No following chapter link stored for this book");
+      return { added: 0, next: false, log: log.lines };
+    }
 
     const { data: existing } = await context.supabase
       .from("chapters")
@@ -305,6 +379,7 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
     let cursor: string | null = book.next_url;
     let added = 0;
     const limit = data.limit ?? 25;
+    log.add("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
 
     while (cursor && !seen.has(cursor) && added < limit) {
       seen.add(cursor);
@@ -323,11 +398,18 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
             flagged: ex.flagged,
           });
           if (error) throw new Error(error.message);
+          log.add(
+            ex.flagged ? "warn" : "ok",
+            `${n}. ${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+          );
           n += 1;
           added += 1;
+        } else {
+          log.add("warn", "Skipped a page with too little text");
         }
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
+        log.add("warn", "A chapter link failed to load — stopping here");
         break;
       }
       await sleep(DELAY_MS);
@@ -338,7 +420,15 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
       .update({ next_url: cursor, updating: Boolean(cursor) } as never)
       .eq("id", book.id);
 
-    return { added, next: Boolean(cursor) };
+    log.add(
+      added ? "ok" : "info",
+      added
+        ? `Added ${added} chapter${added === 1 ? "" : "s"}${cursor ? " · more still waiting" : " · caught up"}`
+        : "Nothing new to add",
+    );
+
+    return { added, next: Boolean(cursor), log: log.lines };
+
   });
 
 /** Move a chapter directly to a target position, keeping the unique ordering intact. */

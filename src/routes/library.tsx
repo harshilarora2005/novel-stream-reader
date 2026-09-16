@@ -6,6 +6,8 @@ import { ArrowRight, Loader2, Search, X } from "lucide-react";
 import { listBooks, importUrl, type BookRow } from "@/lib/books.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
+import { FetchLog } from "@/components/FetchLog";
+
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,12 +74,12 @@ function Library() {
 
   const importer = useMutation({
     mutationFn: (link: string) => runImport({ data: { url: link } }),
-    onSuccess: async (res) => {
+    onSuccess: async () => {
       setUrl("");
       await queryClient.invalidateQueries({ queryKey: ["books"] });
-      navigate({ to: "/book/$slug", params: { slug: res.slug } });
     },
   });
+
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -180,6 +182,16 @@ function Library() {
             {(importer.error as Error).message || "That link couldn't be read."}
           </p>
         )}
+        <FetchLog lines={importer.data?.log} title="Import log" />
+        {importer.data && (
+          <Button asChild size="sm" className="mt-3">
+            <Link to="/book/$slug" params={{ slug: importer.data.slug }}>
+              Open the new book · {importer.data.chapters} chapters <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        )}
+
+
       </section>
 
       <section className="mx-auto max-w-[960px] px-5 py-8 sm:px-6 sm:py-10">
