@@ -307,9 +307,17 @@ export const addChapterUrl = createServerFn({ method: "POST" })
       throw new Error("That chapter is already in this book.");
     }
 
+    const log = makeLog();
+    log.add("info", `Opening ${host(data.url)}`);
     const page = await fetchPage(data.url);
     const ex = extractFromHtml(page.html, page.finalUrl);
-    if (ex.words < 60) throw new Error("Nothing readable was found on that page.");
+    if (ex.words < 60) {
+      throw new Error("Nothing readable was found on that page.");
+    }
+    log.add(
+      ex.flagged ? "warn" : "ok",
+      `${ex.title} — ${ex.words} words${ex.flagged ? " (looks short)" : ""}`,
+    );
 
     const n = (rows[0]?.n ?? 0) + 1;
     const { error } = await context.supabase.from("chapters").insert({
@@ -323,14 +331,17 @@ export const addChapterUrl = createServerFn({ method: "POST" })
       flagged: ex.flagged,
     });
     if (error) throw new Error(error.message);
+    log.add("ok", `Saved as chapter ${n}`);
 
     const next = findNextLink(page.html, page.finalUrl);
     await context.supabase
       .from("books")
       .update({ next_url: next, updating: Boolean(next) } as never)
       .eq("id", book.id);
+    log.add("info", next ? "A following chapter link was found" : "No following chapter link found");
 
-    return { added: 1, title: ex.title, next: Boolean(next) };
+    return { added: 1, title: ex.title, next: Boolean(next), log: log.lines };
+
   });
 
 /** Follow the stored "next chapter" link to pull in newly published chapters. */
