@@ -6,6 +6,8 @@ import { ArrowRight, Loader2, Search, X } from "lucide-react";
 import { listBooks, importUrl, type BookRow } from "@/lib/books.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
+import { FetchLog } from "@/components/FetchLog";
+
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
