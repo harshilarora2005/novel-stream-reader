@@ -261,6 +261,9 @@ function BookDetail() {
               </form>
               {addChapterMutation.isError && <p className="mt-2 text-xs text-destructive">{(addChapterMutation.error as Error).message || "That chapter couldn't be read."}</p>}
               {book.next_url && <Button variant="outline" onClick={() => moreMutation.mutate()} disabled={moreMutation.isPending} className="mt-2 w-full">{moreMutation.isPending && <Loader2 className="animate-spin" />}{moreMutation.isPending ? "Following next chapters…" : "Fetch newer chapters"}</Button>}
+              <FetchLog lines={addChapterMutation.data?.log} title="Chapter log" />
+              <FetchLog lines={moreMutation.data?.log} title="Fetch log" />
+
 
               <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <label className="relative min-w-0"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chapters" className="min-w-0 pl-9" /></label>
