@@ -48,6 +48,30 @@ export type PrefsData = z.infer<typeof prefsSchema>;
 
 const DELAY_MS = 450;
 
+export type FetchLogLine = { ms: number; kind: "info" | "ok" | "warn"; msg: string };
+
+/** Collects a short, user-readable trace of what the fetcher did. */
+function makeLog(limit = 120) {
+  const started = Date.now();
+  const lines: FetchLogLine[] = [];
+  return {
+    lines,
+    add(kind: FetchLogLine["kind"], msg: string) {
+      lines.push({ ms: Date.now() - started, kind, msg });
+      if (lines.length > limit) lines.splice(1, 1);
+    },
+  };
+}
+
+function host(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+
 export const listBooks = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
