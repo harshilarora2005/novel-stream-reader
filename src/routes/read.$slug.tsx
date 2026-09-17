@@ -125,6 +125,10 @@ function Reader() {
     [chapterQuery.data],
   );
 
+  // Prefer the saved formatting (italics, images) when the extractor kept it.
+  const richHtml = chapterQuery.data?.content_html?.trim() || null;
+
+
   // Restore the exact place in the page when reopening the last-read chapter.
   const restored = useRef(false);
   useEffect(() => {
@@ -350,6 +354,8 @@ function Reader() {
           >
             {chapterQuery.isLoading ? (
               <p className="text-center font-mono text-[11px] text-ink-soft">Opening chapter…</p>
+            ) : richHtml ? (
+              <div className="chapter-html" dangerouslySetInnerHTML={{ __html: richHtml }} />
             ) : paragraphs.length === 0 ? (
               <p className="text-center font-mono text-[11px] text-destructive">
                 This chapter came back empty — the source page may have blocked the reader.
@@ -361,6 +367,7 @@ function Reader() {
                 </p>
               ))
             )}
+
           </div>
 
           <nav className="mx-auto mt-14 grid max-w-[720px] grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-line pt-6">
