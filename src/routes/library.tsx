@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Loader2, Search, X } from "lucide-react";
-import { listBooks, importUrl, type BookRow } from "@/lib/books.functions";
+import { listBooks, previewSourceUrl, type BookRow } from "@/lib/books.functions";
+import { runStreamed } from "@/lib/stream-fetch";
+import type { FetchLogLine } from "@/lib/fetch-log";
 import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
 import { FetchLog } from "@/components/FetchLog";
@@ -50,8 +52,10 @@ function Library() {
   const [url, setUrl] = useState("");
   const [libraryQuery, setLibraryQuery] = useState("");
   const [sortBy, setSortBy] = useState<"recent" | "added" | "title" | "progress">("recent");
+  const [liveLog, setLiveLog] = useState<FetchLogLine[]>([]);
+  const [range, setRange] = useState({ from: "1", to: "" });
   const fetchBooks = useServerFn(listBooks);
-  const runImport = useServerFn(importUrl);
+  const previewSource = useServerFn(previewSourceUrl);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -72,10 +76,22 @@ function Library() {
     gcTime: 30 * 60 * 1000,
   });
 
+  const previewer = useMutation({
+    mutationFn: (link: string) => previewSource({ data: { url: link } }),
+    onSuccess: (data) => setRange({ from: "1", to: String(data.total || "") }),
+  });
+
   const importer = useMutation({
-    mutationFn: (link: string) => runImport({ data: { url: link } }),
+    mutationFn: (input: { url: string; from?: number; to?: number }) => {
+      setLiveLog([]);
+      return runStreamed<{ slug: string; chapters: number; mode: string }>(
+        { action: "import", ...input },
+        (line) => setLiveLog((lines) => [...lines, line]),
+      );
+    },
     onSuccess: async () => {
       setUrl("");
+      previewer.reset();
       await queryClient.invalidateQueries({ queryKey: ["books"] });
     },
   });
@@ -154,7 +170,7 @@ function Library() {
           onSubmit={(e) => {
             e.preventDefault();
             const v = url.trim();
-            if (v) importer.mutate(v);
+            if (v) importer.mutate({ url: v });
           }}
           className="mt-8 grid animate-fade-up grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-line bg-paper-deep p-2 [animation-delay:120ms] sm:mt-9 sm:gap-3 sm:px-4 sm:py-3.5"
         >
@@ -189,7 +205,74 @@ function Library() {
             {(importer.error as Error).message || "That link couldn't be read."}
           </p>
         )}
-        <FetchLog lines={importer.data?.log} title="Import log" />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!url.trim() || previewer.isPending || importer.isPending}
+            onClick={() => previewer.mutate(url.trim())}
+          >
+            {previewer.isPending && <Loader2 className="size-3 animate-spin" />}
+            Check the link first
+          </Button>
+          {previewer.isError && (
+            <span className="text-xs text-destructive">That link couldn't be opened.</span>
+          )}
+        </div>
+        {previewer.data && (
+          <div className="mt-3 rounded-xl border border-line bg-paper-deep/50 p-3">
+            {previewer.data.mode === "index" ? (
+              <>
+                <p className="min-w-0 break-words text-sm">
+                  Contents page for <span className="font-semibold">{previewer.data.title || "this book"}</span> ·{" "}
+                  {previewer.data.total} chapter links found
+                </p>
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="text-xs text-ink-soft">
+                    From
+                    <Input
+                      type="number"
+                      min={1}
+                      value={range.from}
+                      onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
+                      className="mt-1 h-9 w-20"
+                    />
+                  </label>
+                  <label className="text-xs text-ink-soft">
+                    To
+                    <Input
+                      type="number"
+                      min={1}
+                      value={range.to}
+                      onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
+                      className="mt-1 h-9 w-20"
+                    />
+                  </label>
+                  <Button
+                    size="sm"
+                    disabled={importer.isPending}
+                    onClick={() =>
+                      importer.mutate({
+                        url: url.trim(),
+                        from: Math.max(1, Number(range.from) || 1),
+                        to: Number(range.to) || previewer.data.total,
+                      })
+                    }
+                  >
+                    Import these chapters
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="min-w-0 break-words text-sm">
+                Single chapter page · “{previewer.data.title || "untitled"}”. Add will follow the
+                “next chapter” links from here.
+              </p>
+            )}
+          </div>
+        )}
+        <FetchLog lines={liveLog} title="Import log" />
         {importer.data && (
           <Button asChild size="sm" className="mt-3">
             <Link to="/book/$slug" params={{ slug: importer.data.slug }}>
