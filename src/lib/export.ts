@@ -6,7 +6,16 @@ export type ExportBook = {
   cover_url?: string | null;
   slug: string;
 };
-export type ExportChapter = { n: number; title: string; content: string };
+export type ExportChapter = { n: number; title: string; content: string; content_html?: string | null };
+
+/** Prefer the saved formatting (italics, images) when the extractor kept it. */
+function bodyHtml(c: ExportChapter) {
+  const rich = c.content_html?.trim();
+  if (rich) return rich;
+  return paras(c.content)
+    .map((p) => `<p>${esc(p)}</p>`)
+    .join("");
+}
 
 function esc(s: string) {
   return s

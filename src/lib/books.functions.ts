@@ -280,7 +280,7 @@ export const getBookForExport = createServerFn({ method: "GET" })
     if (!book) throw new Error("Book not found.");
     const { data: chapters } = await context.supabase
       .from("chapters")
-      .select("n,title,content")
+      .select("n,title,content,content_html")
       .eq("book_id", book.id)
       .order("n");
     return { book, chapters: chapters ?? [] };
