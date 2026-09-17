@@ -123,7 +123,14 @@ function Library() {
           <div className="flex items-center justify-between gap-3">
             <p className="label min-w-0 text-tint">Marginal</p>
             <div className="flex shrink-0 items-center gap-2">
+              <Link
+                to="/notes"
+                className="rounded-lg border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+              >
+                Notes
+              </Link>
               <ThemeToggle />
+
               <button
                 onClick={signOut}
                 className="rounded-lg border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
