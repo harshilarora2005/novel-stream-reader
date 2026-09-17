@@ -132,7 +132,7 @@ export async function runImport(
       } catch {
         log("warn", `Could not load ${t.url}`);
       }
-      await sleep(DELAY_MS);
+      await pause();
     }
   } else {
     collected.push(selfExtract);
@@ -145,11 +145,12 @@ export async function runImport(
     const cap = input.to ?? 1000;
     let misses = 0;
     while (cursor && !seen.has(cursor) && collected.length < cap) {
-      seen.add(cursor);
+      const current: string = cursor;
+      seen.add(current);
       await pause();
       try {
-        const page = await fetchPage(cursor);
-        const ex = extractFromHtml(page.html, cursor);
+        const page = await fetchPage(current);
+        const ex = extractFromHtml(page.html, current);
         if (ex.words > MIN_WORDS) {
           collected.push(ex);
           log(
@@ -163,7 +164,7 @@ export async function runImport(
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
         misses += 1;
-        const guess = guessNext(cursor);
+        const guess = guessNext(current);
         if (misses >= MAX_MISSES || !guess) {
           log("warn", "No more chapters could be loaded — stopping here");
           break;
@@ -312,9 +313,10 @@ export async function runFetchMore(
     log("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
     let misses = 0;
     while (cursor && !seen.has(cursor) && added < limit) {
-      seen.add(cursor);
+      const current: string = cursor;
+      seen.add(current);
       try {
-        const page = await fetchPage(cursor);
+        const page = await fetchPage(current);
         const ex = extractFromHtml(page.html, page.finalUrl);
         if (ex.words > MIN_WORDS) await save(ex);
         else log("warn", "Skipped a page with too little text");
@@ -322,7 +324,7 @@ export async function runFetchMore(
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
         misses += 1;
-        const guess: string | null = guessNext(cursor);
+        const guess: string | null = guessNext(current);
         if (misses >= MAX_MISSES || !guess) {
           log("warn", "No more chapters could be loaded — stopping here");
           break;
@@ -356,7 +358,7 @@ export async function runFetchMore(
         } catch {
           log("warn", `Could not load ${link.url}`);
         }
-        await sleep(DELAY_MS);
+        await pause();
       }
     } catch {
       log("warn", "The contents page could not be opened");
