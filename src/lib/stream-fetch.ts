@@ -100,7 +100,7 @@ export async function runResumableImport(
   if (first.mode !== "chapter" || !first.next) return first;
 
   let chapters = first.chapters;
-  let next = first.next;
+  let next: boolean = first.next;
   while (next && chapters < MAX_CHAPTERS) {
     report({ ms: 0, kind: "info", msg: `Saved checkpoint · starting a fresh pass from chapter ${chapters + 1}` });
     await coolDown();
