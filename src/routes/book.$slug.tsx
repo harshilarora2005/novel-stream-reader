@@ -9,6 +9,7 @@ import {
   GripVertical,
   Loader2,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -83,8 +84,6 @@ function BookDetail() {
   const dropChapter = useServerFn(deleteChapter);
   const dropBook = useServerFn(deleteBook);
   const fetchExport = useServerFn(getBookForExport);
-  const addChapter = useServerFn(addChapterUrl);
-  const fetchMore = useServerFn(fetchMoreChapters);
   const shiftChapter = useServerFn(moveChapter);
 
   useEffect(() => {
@@ -289,8 +288,8 @@ function BookDetail() {
               </form>
               {addChapterMutation.isError && <p className="mt-2 text-xs text-destructive">{(addChapterMutation.error as Error).message || "That chapter couldn't be read."}</p>}
               {book.next_url && <Button variant="outline" onClick={() => moreMutation.mutate()} disabled={moreMutation.isPending} className="mt-2 w-full">{moreMutation.isPending && <Loader2 className="animate-spin" />}{moreMutation.isPending ? "Following next chapters…" : "Fetch newer chapters"}</Button>}
-              <FetchLog lines={addChapterMutation.data?.log} title="Chapter log" />
-              <FetchLog lines={moreMutation.data?.log} title="Fetch log" />
+              <FetchLog lines={liveLog} title="Fetch log" />
+              {reextractMutation.isError && <p className="mt-2 text-xs text-destructive">{(reextractMutation.error as Error).message}</p>}
 
 
               <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
@@ -300,7 +299,7 @@ function BookDetail() {
 
               <div className="mt-4 divide-y divide-line border-y border-line">
                 {filteredChapters.map((chapter) => (
-                  <ChapterRow key={chapter.id} chapter={chapter} total={chapters.length} busy={moveMutation.isPending || chapterMutation.isPending} confirm={confirm} onConfirm={setConfirm} onSaveTitle={(title) => chapterMutation.mutate({ id: chapter.id, title })} onToggle={() => chapterMutation.mutate({ id: chapter.id, read: !chapter.read })} onMove={(target) => moveMutation.mutate({ id: chapter.id, target })} onRemove={() => { removeChapterMutation.mutate(chapter.id); setConfirm(null); }} />
+                  <ChapterRow key={chapter.id} chapter={chapter} total={chapters.length} busy={moveMutation.isPending || chapterMutation.isPending} confirm={confirm} onConfirm={setConfirm} onSaveTitle={(title) => chapterMutation.mutate({ id: chapter.id, title })} onToggle={() => chapterMutation.mutate({ id: chapter.id, read: !chapter.read })} onMove={(target) => moveMutation.mutate({ id: chapter.id, target })} onReextract={() => reextractMutation.mutate(chapter.id)} reextracting={reextractMutation.isPending && reextractMutation.variables === chapter.id} onRemove={() => { removeChapterMutation.mutate(chapter.id); setConfirm(null); }} />
                 ))}
                 {filteredChapters.length === 0 && <p className="py-10 text-center text-sm text-ink-soft">No chapters match this view.</p>}
               </div>
@@ -316,7 +315,7 @@ function Field({ label, className = "", children }: { label: string; className?:
   return <label className={`block min-w-0 ${className}`}><span className="mb-1.5 block text-xs font-bold text-ink-soft">{label}</span>{children}</label>;
 }
 
-function ChapterRow({ chapter, total, busy, confirm, onConfirm, onSaveTitle, onToggle, onMove, onRemove }: {
+function ChapterRow({ chapter, total, busy, confirm, onConfirm, onSaveTitle, onToggle, onMove, onRemove, onReextract, reextracting }: {
   chapter: { id: string; n: number; title: string; words: number; flagged: boolean; read: boolean };
   total: number;
   busy: boolean;
@@ -326,6 +325,8 @@ function ChapterRow({ chapter, total, busy, confirm, onConfirm, onSaveTitle, onT
   onToggle: () => void;
   onMove: (target: number) => void;
   onRemove: () => void;
+  onReextract: () => void;
+  reextracting: boolean;
 }) {
   const [position, setPosition] = useState(String(chapter.n));
   useEffect(() => setPosition(String(chapter.n)), [chapter.n]);
@@ -338,6 +339,7 @@ function ChapterRow({ chapter, total, busy, confirm, onConfirm, onSaveTitle, onT
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <div className="hidden items-center gap-1 sm:flex" title="Move to position"><GripVertical className="size-3.5 text-ink-soft" /><Input aria-label={`Position for ${chapter.title}`} type="number" min={1} max={total} value={position} onChange={(e) => setPosition(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onMove(Number(position)); } }} className="h-8 w-14 px-1 text-center text-xs" /><Button type="button" variant="ghost" size="icon" disabled={busy || Number(position) === chapter.n} onClick={() => onMove(Number(position))} className="size-8" title="Move chapter"><Check /></Button></div>
+        <Button type="button" variant="ghost" size="icon" onClick={onReextract} disabled={reextracting} className={`size-8 ${chapter.flagged ? "text-destructive" : "text-ink-soft"}`} title="Re-read this chapter from its source">{reextracting ? <Loader2 className="animate-spin" /> : <RefreshCw />}</Button>
         <Button type="button" variant="ghost" size="icon" onClick={onToggle} className={`size-8 ${chapter.read ? "text-tint" : "text-ink-soft"}`} title={chapter.read ? "Mark unread" : "Mark read"}>{chapter.read ? <CheckCircle2 /> : <Circle />}</Button>
         {confirm === chapter.id ? <div className="flex items-center gap-1"><Button type="button" variant="destructive" size="sm" onClick={onRemove} className="h-8 px-2">Remove</Button><Button type="button" variant="ghost" size="sm" onClick={() => onConfirm(null)} className="h-8 px-2">Cancel</Button></div> : <Button type="button" variant="ghost" size="icon" onClick={() => onConfirm(chapter.id)} className="size-8 text-ink-soft hover:text-destructive" title="Remove chapter"><Trash2 /></Button>}
       </div>
