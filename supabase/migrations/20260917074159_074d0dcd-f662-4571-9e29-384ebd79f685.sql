@@ -1,0 +1,1 @@
+DELETE FROM public.books WHERE slug = 'alice-s-adventures-in-wonderland-1866';
