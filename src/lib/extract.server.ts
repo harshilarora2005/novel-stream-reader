@@ -209,6 +209,11 @@ export function extractFromHtml(html: string, url: string): ExtractedChapter {
     title = (h?.textContent ?? document.title ?? "Chapter").replace(/\s+/g, " ").trim();
   }
 
+  // Chapter headings often carry the site name; drop it.
+  const site =
+    document.querySelector('meta[property="og:site_name"]')?.getAttribute("content")?.trim() ?? "";
+  title = stripSite(title, site);
+
   const words = paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
   return {
     title: title.slice(0, 200) || "Chapter",
