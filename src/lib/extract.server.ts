@@ -64,15 +64,49 @@ const JUNK_SELECTORS = [
   '[aria-hidden="true"]','[hidden]',
 ];
 
-function stripJunk(document: Document) {
+/** Wrappers whose name says "not the story": comments, sidebars, ads, navigation. */
+const JUNKY_NAME =
+  /comment|disqus|wpd|livere|sidebar|widget|related|recommend|popular|footer|header|navbar|menu|share|social|advert|sponsor|popup|modal|breadcrumb|pagination|newsletter|subscribe/i;
+
+/**
+ * Find the element that actually holds the chapter, so clutter removal can
+ * never delete it. Sites often nest the story inside a wrapper named
+ * "sidebar", "widget" and the like.
+ */
+function findContentRoot(document: Document): Element | null {
+  let best: { el: Element; score: number } | null = null;
+  for (const el of [...document.querySelectorAll("main,article,section,div")]) {
+    const name = `${el.getAttribute("id") ?? ""} ${el.getAttribute("class") ?? ""}`;
+    if (JUNKY_NAME.test(name)) continue;
+    const paras = [...el.querySelectorAll("p")];
+    if (paras.length < 3) continue;
+    let score = 0;
+    for (const p of paras) {
+      const text = (p.textContent ?? "").trim();
+      if (text.length > 40) score += text.length;
+    }
+    if (score < 400) continue;
+    // Document order puts wrappers first, so a tight descendant wins near-ties.
+    if (!best || score > best.score || (score >= best.score * 0.9 && best.el.contains(el))) {
+      best = { el, score };
+    }
+  }
+  return best?.el ?? null;
+}
+
+function stripJunk(document: Document, keep?: Element | null) {
   for (const sel of JUNK_SELECTORS) {
     try {
-      document.querySelectorAll(sel).forEach((el) => el.remove());
+      document.querySelectorAll(sel).forEach((el) => {
+        if (keep && (el === keep || el.contains(keep))) return;
+        el.remove();
+      });
     } catch {
       /* ignore unsupported selector */
     }
   }
 }
+
 
 function cleanParagraphs(text: string): string[] {
   return text
