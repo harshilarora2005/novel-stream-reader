@@ -595,3 +595,43 @@ export const savePrefs = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/** Re-fetch a chapter's source page and replace its text with a fresh extraction. */
+export const reextractChapter = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => z.object({ id: z.string() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { fetchPage, extractFromHtml } = await import("./extract.server");
+    const log = makeLog();
+
+    const { data: chapter } = await context.supabase
+      .from("chapters")
+      .select("id,url,title,words")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!chapter) throw new Error("Chapter not found.");
+    if (!chapter.url) throw new Error("This chapter has no source link to re-read.");
+
+    log.add("info", `Re-reading ${host(chapter.url)}`);
+    const page = await fetchPage(chapter.url);
+    const ex = extractFromHtml(page.html, page.finalUrl);
+    if (ex.words < 60) throw new Error("Nothing readable was found on that page.");
+
+    const { error } = await context.supabase
+      .from("chapters")
+      .update({
+        title: ex.title || chapter.title,
+        content: ex.paragraphs.join("\n\n"),
+        content_html: ex.html || null,
+        words: ex.words,
+        flagged: ex.flagged,
+      } as never)
+      .eq("id", chapter.id);
+    if (error) throw new Error(error.message);
+
+    log.add(
+      ex.flagged ? "warn" : "ok",
+      `${ex.title} — ${ex.words} words (was ${chapter.words})${ex.flagged ? " · still looks short" : ""}`,
+    );
+    return { words: ex.words, before: chapter.words, flagged: ex.flagged, log: log.lines };
+  });
