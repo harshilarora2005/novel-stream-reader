@@ -13,8 +13,26 @@ import {
 type Sb = SupabaseClient<Database>;
 export type Log = (kind: "info" | "ok" | "warn", msg: string) => void;
 
-const DELAY_MS = 250;
+const DELAY_MS = 450;
 const MIN_WORDS = 60;
+/** How many unreadable pages in a row before we accept the chain has ended. */
+const MAX_MISSES = 4;
+
+/** Politeness pause with a little jitter so hosts see human-ish pacing. */
+function pause() {
+  return sleep(DELAY_MS + Math.floor(Math.random() * 250));
+}
+
+/**
+ * When a "next chapter" page won't load, most hosts number their chapter URLs,
+ * so try the next number rather than abandoning the whole run.
+ */
+function guessNext(url: string): string | null {
+  const m = url.match(/^(.*?)(\d+)(\D*)$/);
+  if (!m) return null;
+  return `${m[1]}${Number(m[2]) + 1}${m[3]}`;
+}
+
 
 export function host(url: string) {
   try {
