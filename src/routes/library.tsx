@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Loader2, Search, X } from "lucide-react";
 import { listBooks, previewSourceUrl, type BookRow } from "@/lib/books.functions";
-import { runStreamed } from "@/lib/stream-fetch";
+import { runResumableImport } from "@/lib/stream-fetch";
 import type { FetchLogLine } from "@/lib/fetch-log";
 import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
@@ -84,7 +84,7 @@ function Library() {
   const importer = useMutation({
     mutationFn: (input: { url: string; from?: number; to?: number }) => {
       setLiveLog([]);
-      return runStreamed<{ slug: string; chapters: number; mode: string }>(
+      return runResumableImport(
         { action: "import", ...input },
         (line) => setLiveLog((lines) => [...lines, line]),
       );
@@ -197,7 +197,7 @@ function Library() {
         </form>
         {importer.isPending && (
           <p className="mt-2 font-mono text-[11px] text-ink-soft">
-            Fetching chapters politely, one at a time. Long books can take a minute.
+            Fetching in saved 20-chapter passes. Long books continue automatically, up to 1,000 chapters.
           </p>
         )}
         {importer.isError && (

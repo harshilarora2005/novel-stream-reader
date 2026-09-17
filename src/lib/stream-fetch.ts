@@ -11,6 +11,22 @@ export type StreamBody = {
   limit?: number;
 };
 
+export type ImportResult = {
+  slug: string;
+  chapters: number;
+  mode: string;
+  next: boolean;
+};
+
+export type MoreResult = { added: number; next: boolean };
+
+const PASS_SIZE = 20;
+const MAX_CHAPTERS = 1000;
+
+function coolDown() {
+  return new Promise((resolve) => setTimeout(resolve, 1800));
+}
+
 /** Calls the fetch endpoint and reports each log line as it arrives. */
 export async function runStreamed<T>(
   body: StreamBody,
@@ -67,4 +83,59 @@ export async function runStreamed<T>(
   if (failure) throw new Error(failure);
   if (result === undefined) throw new Error("The fetch stopped unexpectedly.");
   return result;
+}
+
+/**
+ * Long chapter chains run as separate, saved passes. A fresh request avoids
+ * host/runtime cut-offs, while the pause between passes is gentler than
+ * parallel fetching and keeps progress recoverable if a later pass fails.
+ */
+export async function runResumableImport(
+  body: Extract<StreamBody, { action: "import" }> | StreamBody,
+  onLine: (line: FetchLogLine) => void,
+): Promise<ImportResult> {
+  const started = Date.now();
+  const report = (line: FetchLogLine) => onLine({ ...line, ms: Date.now() - started });
+  const first = await runStreamed<ImportResult>(body, report);
+  if (first.mode !== "chapter" || !first.next) return first;
+
+  let chapters = first.chapters;
+  let next = first.next;
+  while (next && chapters < MAX_CHAPTERS) {
+    report({ ms: 0, kind: "info", msg: `Saved checkpoint · starting a fresh pass from chapter ${chapters + 1}` });
+    await coolDown();
+    const pass = await runStreamed<MoreResult>(
+      { action: "more", slug: first.slug, limit: Math.min(PASS_SIZE, MAX_CHAPTERS - chapters) },
+      report,
+    );
+    chapters += pass.added;
+    next = pass.next;
+    if (pass.added === 0) {
+      report({ ms: 0, kind: "warn", msg: "Paused after a pass made no progress · Fetch newer chapters will resume here" });
+      break;
+    }
+  }
+  return { ...first, chapters, next };
+}
+
+export async function runResumableMore(
+  slug: string,
+  onLine: (line: FetchLogLine) => void,
+): Promise<MoreResult> {
+  const started = Date.now();
+  const report = (line: FetchLogLine) => onLine({ ...line, ms: Date.now() - started });
+  let added = 0;
+  let next = true;
+  while (next && added < MAX_CHAPTERS) {
+    const pass = await runStreamed<MoreResult>(
+      { action: "more", slug, limit: Math.min(PASS_SIZE, MAX_CHAPTERS - added) },
+      report,
+    );
+    added += pass.added;
+    next = pass.next;
+    if (!next || pass.added === 0) break;
+    report({ ms: 0, kind: "info", msg: `Saved checkpoint · starting a fresh pass (${added} added so far)` });
+    await coolDown();
+  }
+  return { added, next };
 }

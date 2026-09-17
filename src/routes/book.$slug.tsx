@@ -27,7 +27,7 @@ import {
   getBookForExport,
   moveChapter,
 } from "@/lib/books.functions";
-import { runStreamed } from "@/lib/stream-fetch";
+import { runResumableMore, runStreamed } from "@/lib/stream-fetch";
 import type { FetchLogLine } from "@/lib/fetch-log";
 import { exportEpub, exportMarkdown, exportPdf, exportText } from "@/lib/export";
 import { supabase } from "@/integrations/supabase/client";
@@ -165,8 +165,8 @@ function BookDetail() {
   const moreMutation = useMutation({
     mutationFn: () => {
       setLiveLog([]);
-      return runStreamed<{ added: number; next: boolean }>(
-        { action: "more", slug, limit: 1000 },
+      return runResumableMore(
+        slug,
         (line) => setLiveLog((lines) => [...lines, line]),
       );
     },
