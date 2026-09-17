@@ -143,9 +143,10 @@ export async function runImport(
     let cursor = findNextLink(first.html, first.finalUrl);
     const seen = new Set([first.finalUrl]);
     const cap = input.to ?? 1000;
+    let misses = 0;
     while (cursor && !seen.has(cursor) && collected.length < cap) {
       seen.add(cursor);
-      await sleep(DELAY_MS);
+      await pause();
       try {
         const page = await fetchPage(cursor);
         const ex = extractFromHtml(page.html, cursor);
@@ -158,12 +159,20 @@ export async function runImport(
         } else {
           log("warn", "Skipped a page with too little text");
         }
+        misses = 0;
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
-        log("warn", "A chapter link failed to load — stopping here");
-        break;
+        misses += 1;
+        const guess = guessNext(cursor);
+        if (misses >= MAX_MISSES || !guess) {
+          log("warn", "No more chapters could be loaded — stopping here");
+          break;
+        }
+        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        cursor = guess;
       }
     }
+
     nextUrl = cursor;
   }
 
