@@ -4,10 +4,12 @@ import { parseHTML } from "linkedom";
 export type ExtractedChapter = {
   title: string;
   paragraphs: string[];
+  html: string;
   words: number;
   url: string;
   flagged: boolean;
 };
+
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
