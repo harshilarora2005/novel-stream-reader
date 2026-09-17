@@ -95,9 +95,7 @@ export async function exportEpub(book: ExportBook, chapters: ExportChapter[]) {
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>${esc(c.title)}</title>
 <style>body{font-family:Georgia,serif;line-height:1.6;margin:5%}h1{font-size:1.4em}p{text-indent:1.2em;margin:0 0 .8em}</style>
-</head><body><h1>${esc(c.title)}</h1>${paras(c.content)
-      .map((p) => `<p>${esc(p)}</p>`)
-      .join("")}</body></html>`;
+</head><body><h1>${esc(c.title)}</h1>${bodyHtml(c)}</body></html>`;
     oebps.file(`ch${String(i + 1).padStart(4, "0")}.xhtml`, html);
   });
 
@@ -156,9 +154,7 @@ p{margin:0 0 10px;text-indent:1.2em}
 ${chapters
     .map(
       (c) =>
-        `<h2>${esc(c.title)}</h2>${paras(c.content)
-          .map((p) => `<p>${esc(p)}</p>`)
-          .join("")}`,
+        `<h2>${esc(c.title)}</h2>${bodyHtml(c)}`,
     )
     .join("")}
 </body></html>`);
