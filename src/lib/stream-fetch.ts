@@ -125,7 +125,7 @@ export async function runResumableMore(
   const started = Date.now();
   const report = (line: FetchLogLine) => onLine({ ...line, ms: Date.now() - started });
   let added = 0;
-  let next = true;
+  let next: boolean = true;
   while (next && added < MAX_CHAPTERS) {
     const pass = await runStreamed<MoreResult>(
       { action: "more", slug, limit: Math.min(PASS_SIZE, MAX_CHAPTERS - added) },
