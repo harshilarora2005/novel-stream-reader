@@ -15,6 +15,8 @@ export type Log = (kind: "info" | "ok" | "warn", msg: string) => void;
 
 const DELAY_MS = 450;
 const MIN_WORDS = 60;
+/** Keep a chapter-chain request below common hosting execution limits. */
+const CHAIN_PASS_SIZE = 20;
 /** How many unreadable pages in a row before we accept the chain has ended. */
 const MAX_MISSES = 4;
 
@@ -142,7 +144,7 @@ export async function runImport(
     );
     let cursor = findNextLink(first.html, first.finalUrl);
     const seen = new Set([first.finalUrl]);
-    const cap = input.to ?? 1000;
+    const cap = Math.min(input.to ?? 1000, CHAIN_PASS_SIZE);
     let misses = 0;
     while (cursor && !seen.has(cursor) && collected.length < cap) {
       const current: string = cursor;
@@ -221,7 +223,7 @@ export async function runImport(
   if (nextUrl || mode === "index")
     log("info", "“Fetch newer chapters” will pick up anything published later");
 
-  return { slug: inserted.slug, chapters: rows.length, mode };
+  return { slug: inserted.slug, chapters: rows.length, mode, next: Boolean(nextUrl) };
 }
 
 export async function runAddChapter(
