@@ -310,6 +310,7 @@ export async function runFetchMore(
 
   if (cursor) {
     log("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
+    let misses = 0;
     while (cursor && !seen.has(cursor) && added < limit) {
       seen.add(cursor);
       try {
@@ -317,13 +318,21 @@ export async function runFetchMore(
         const ex = extractFromHtml(page.html, page.finalUrl);
         if (ex.words > MIN_WORDS) await save(ex);
         else log("warn", "Skipped a page with too little text");
+        misses = 0;
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
-        log("warn", "A chapter link failed to load — stopping here");
-        break;
+        misses += 1;
+        const guess: string | null = guessNext(cursor);
+        if (misses >= MAX_MISSES || !guess) {
+          log("warn", "No more chapters could be loaded — stopping here");
+          break;
+        }
+        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        cursor = guess;
       }
-      await sleep(DELAY_MS);
+      await pause();
     }
+
   }
 
   if (!cursor && book.mode === "index" && book.source_url) {
