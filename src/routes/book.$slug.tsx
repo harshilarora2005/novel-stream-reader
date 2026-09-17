@@ -24,14 +24,15 @@ import {
   deleteChapter,
   deleteBook,
   getBookForExport,
-  addChapterUrl,
-  fetchMoreChapters,
   moveChapter,
 } from "@/lib/books.functions";
+import { runStreamed } from "@/lib/stream-fetch";
+import type { FetchLogLine } from "@/lib/fetch-log";
 import { exportEpub, exportMarkdown, exportPdf, exportText } from "@/lib/export";
 import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
 import { FetchLog } from "@/components/FetchLog";
+
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -69,10 +70,12 @@ function BookDetail() {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busyExport, setBusyExport] = useState<string | null>(null);
   const [chapterUrl, setChapterUrl] = useState("");
+  const [liveLog, setLiveLog] = useState<FetchLogLine[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
   const [draft, setDraft] = useState<DetailsDraft | null>(null);
   const [savedDraft, setSavedDraft] = useState<DetailsDraft | null>(null);
+
 
   const fetchBook = useServerFn(getBook);
   const saveMeta = useServerFn(updateBookMeta);
@@ -151,17 +154,40 @@ function BookDetail() {
     onSuccess: refresh,
   });
   const addChapterMutation = useMutation({
-    mutationFn: (url: string) => addChapter({ data: { slug, url } }),
+    mutationFn: (url: string) => {
+      setLiveLog([]);
+      return runStreamed<{ added: number; title: string; next: boolean }>(
+        { action: "chapter", slug, url },
+        (line) => setLiveLog((lines) => [...lines, line]),
+      );
+    },
     onSuccess: async () => { setChapterUrl(""); await refresh(); },
   });
   const moreMutation = useMutation({
-    mutationFn: () => fetchMore({ data: { slug } }),
+    mutationFn: () => {
+      setLiveLog([]);
+      return runStreamed<{ added: number; next: boolean }>(
+        { action: "more", slug, limit: 1000 },
+        (line) => setLiveLog((lines) => [...lines, line]),
+      );
+    },
+    onSuccess: refresh,
+  });
+  const reextractMutation = useMutation({
+    mutationFn: (id: string) => {
+      setLiveLog([]);
+      return runStreamed<{ words: number; before: number; flagged: boolean }>(
+        { action: "reextract", id },
+        (line) => setLiveLog((lines) => [...lines, line]),
+      );
+    },
     onSuccess: refresh,
   });
   const moveMutation = useMutation({
     mutationFn: (v: { id: string; target: number }) => shiftChapter({ data: v }),
     onSuccess: refresh,
   });
+
   const removeBookMutation = useMutation({
     mutationFn: () => dropBook({ data: { slug } }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["books"] }); navigate({ to: "/library" }); },
