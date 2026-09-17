@@ -157,7 +157,8 @@ function sanitizeHtml(fragmentHtml: string, base: string): string {
 
 export function extractFromHtml(html: string, url: string): ExtractedChapter {
   const { document } = parseHTML(html);
-  stripJunk(document as unknown as Document);
+  const contentRoot = findContentRoot(document as unknown as Document);
+  stripJunk(document as unknown as Document, contentRoot);
 
   let title = "";
   let paragraphs: string[] = [];
@@ -176,19 +177,32 @@ export function extractFromHtml(html: string, url: string): ExtractedChapter {
     /* fall through to heuristic */
   }
 
-  if (paragraphs.join(" ").length < 400) {
-    const nodes = [...document.querySelectorAll("p")]
-      .map((p) => (p.textContent ?? "").replace(/\s+/g, " ").trim())
-      .filter((t) => t.length > 1);
-    const fallback = cleanParagraphs(nodes.join("\n"));
-    if (fallback.join(" ").length > paragraphs.join(" ").length) {
-      paragraphs = fallback;
+  // The detected chapter container is usually more reliable than Readability
+  // on novel hosts, so use it whenever it yields more text.
+  const scopes: (Element | Document)[] = contentRoot
+    ? [contentRoot, document as unknown as Document]
+    : [document as unknown as Document];
+
+  for (const scope of scopes) {
+    if (paragraphs.join(" ").length >= 1200) break;
+    const nodes = [...scope.querySelectorAll("p")];
+    const candidate = cleanParagraphs(
+      nodes
+        .map((p) => (p.textContent ?? "").replace(/\s+/g, " ").trim())
+        .filter((t) => t.length > 1)
+        .join("\n"),
+    );
+    if (candidate.join(" ").length > paragraphs.join(" ").length) {
+      paragraphs = candidate;
       richHtml = sanitizeHtml(
-        [...document.querySelectorAll("p")].map((p) => p.outerHTML).join("\n"),
+        scope === contentRoot && contentRoot
+          ? contentRoot.innerHTML
+          : nodes.map((p) => p.outerHTML).join("\n"),
         url,
       );
     }
   }
+
 
   if (!title) {
     const h = document.querySelector("h1,h2");
