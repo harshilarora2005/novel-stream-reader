@@ -193,3 +193,76 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Chapter text kept as it was published: paragraphs, emphasis, images. */
+.chapter-html > :first-child {
+  margin-top: 0;
+}
+
+.chapter-html p {
+  margin-bottom: 1.4em;
+  text-wrap: pretty;
+}
+
+.chapter-html em,
+.chapter-html i {
+  font-style: italic;
+}
+
+.chapter-html strong,
+.chapter-html b {
+  font-weight: 600;
+}
+
+.chapter-html h2,
+.chapter-html h3,
+.chapter-html h4 {
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  font-weight: 600;
+  margin: 2em 0 0.8em;
+}
+
+.chapter-html blockquote {
+  margin: 1.6em 0;
+  padding-left: 1.1em;
+  border-left: 2px solid var(--color-inkline);
+  color: var(--color-ink-soft);
+}
+
+.chapter-html ul,
+.chapter-html ol {
+  margin: 0 0 1.4em 1.4em;
+  list-style: disc;
+}
+
+.chapter-html ol {
+  list-style: decimal;
+}
+
+.chapter-html li {
+  margin-bottom: 0.5em;
+}
+
+.chapter-html img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 2em auto;
+  border-radius: 4px;
+}
+
+.chapter-html figcaption {
+  margin: -1.2em 0 2em;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-soft);
+}
+
+.chapter-html hr {
+  margin: 2.4em auto;
+  width: 3rem;
+  border: 0;
+  border-top: 1px solid var(--color-inkline);
+}
