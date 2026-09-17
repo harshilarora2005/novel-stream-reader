@@ -13,8 +13,26 @@ import {
 type Sb = SupabaseClient<Database>;
 export type Log = (kind: "info" | "ok" | "warn", msg: string) => void;
 
-const DELAY_MS = 250;
+const DELAY_MS = 450;
 const MIN_WORDS = 60;
+/** How many unreadable pages in a row before we accept the chain has ended. */
+const MAX_MISSES = 4;
+
+/** Politeness pause with a little jitter so hosts see human-ish pacing. */
+function pause() {
+  return sleep(DELAY_MS + Math.floor(Math.random() * 250));
+}
+
+/**
+ * When a "next chapter" page won't load, most hosts number their chapter URLs,
+ * so try the next number rather than abandoning the whole run.
+ */
+function guessNext(url: string): string | null {
+  const m = url.match(/^(.*?)(\d+)(\D*)$/);
+  if (!m) return null;
+  return `${m[1]}${Number(m[2]) + 1}${m[3]}`;
+}
+
 
 export function host(url: string) {
   try {
@@ -114,7 +132,7 @@ export async function runImport(
       } catch {
         log("warn", `Could not load ${t.url}`);
       }
-      await sleep(DELAY_MS);
+      await pause();
     }
   } else {
     collected.push(selfExtract);
@@ -125,12 +143,14 @@ export async function runImport(
     let cursor = findNextLink(first.html, first.finalUrl);
     const seen = new Set([first.finalUrl]);
     const cap = input.to ?? 1000;
+    let misses = 0;
     while (cursor && !seen.has(cursor) && collected.length < cap) {
-      seen.add(cursor);
-      await sleep(DELAY_MS);
+      const current: string = cursor;
+      seen.add(current);
+      await pause();
       try {
-        const page = await fetchPage(cursor);
-        const ex = extractFromHtml(page.html, cursor);
+        const page = await fetchPage(current);
+        const ex = extractFromHtml(page.html, current);
         if (ex.words > MIN_WORDS) {
           collected.push(ex);
           log(
@@ -140,12 +160,20 @@ export async function runImport(
         } else {
           log("warn", "Skipped a page with too little text");
         }
+        misses = 0;
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
-        log("warn", "A chapter link failed to load — stopping here");
-        break;
+        misses += 1;
+        const guess = guessNext(current);
+        if (misses >= MAX_MISSES || !guess) {
+          log("warn", "No more chapters could be loaded — stopping here");
+          break;
+        }
+        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        cursor = guess;
       }
     }
+
     nextUrl = cursor;
   }
 
@@ -283,20 +311,30 @@ export async function runFetchMore(
 
   if (cursor) {
     log("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
+    let misses = 0;
     while (cursor && !seen.has(cursor) && added < limit) {
-      seen.add(cursor);
+      const current: string = cursor;
+      seen.add(current);
       try {
-        const page = await fetchPage(cursor);
+        const page = await fetchPage(current);
         const ex = extractFromHtml(page.html, page.finalUrl);
         if (ex.words > MIN_WORDS) await save(ex);
         else log("warn", "Skipped a page with too little text");
+        misses = 0;
         cursor = findNextLink(page.html, page.finalUrl);
       } catch {
-        log("warn", "A chapter link failed to load — stopping here");
-        break;
+        misses += 1;
+        const guess: string | null = guessNext(current);
+        if (misses >= MAX_MISSES || !guess) {
+          log("warn", "No more chapters could be loaded — stopping here");
+          break;
+        }
+        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        cursor = guess;
       }
-      await sleep(DELAY_MS);
+      await pause();
     }
+
   }
 
   if (!cursor && book.mode === "index" && book.source_url) {
@@ -320,7 +358,7 @@ export async function runFetchMore(
         } catch {
           log("warn", `Could not load ${link.url}`);
         }
-        await sleep(DELAY_MS);
+        await pause();
       }
     } catch {
       log("warn", "The contents page could not be opened");

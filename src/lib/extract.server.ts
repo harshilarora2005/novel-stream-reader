@@ -14,15 +14,42 @@ export type ExtractedChapter = {
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
-export async function fetchPage(url: string): Promise<{ html: string; finalUrl: string }> {
-  const res = await fetch(url, {
-    headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" },
-    redirect: "follow",
-  });
-  if (!res.ok) throw new Error(`Could not load that page (${res.status}).`);
-  const html = await res.text();
-  return { html, finalUrl: res.url || url };
+/**
+ * Fetch a page, retrying when the host throttles us (429/5xx) or the network
+ * blips. Long chapter runs otherwise die the moment a site rate-limits.
+ */
+export async function fetchPage(
+  url: string,
+  attempts = 4,
+): Promise<{ html: string; finalUrl: string }> {
+  let lastError = "";
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) await sleep(Math.min(15000, 1500 * 2 ** (i - 1)) + Math.random() * 400);
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "user-agent": UA,
+          accept: "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9",
+        },
+        redirect: "follow",
+      });
+      if (res.ok) {
+        const html = await res.text();
+        return { html, finalUrl: res.url || url };
+      }
+      lastError = `${res.status}`;
+      // Throttled or a server hiccup: worth another try. Anything else is final.
+      if (res.status !== 429 && res.status !== 408 && res.status < 500) break;
+      const retryAfter = Number(res.headers.get("retry-after"));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) await sleep(Math.min(20000, retryAfter * 1000));
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "network error";
+    }
+  }
+  throw new Error(`Could not load that page (${lastError || "no response"}).`);
 }
+
 
 export function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
