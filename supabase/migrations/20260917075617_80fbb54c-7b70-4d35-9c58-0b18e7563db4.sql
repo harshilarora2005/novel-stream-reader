@@ -1,0 +1,1 @@
+DELETE FROM public.books WHERE slug = 'chapter-1-what-s-wrong-with-being-a-treacherous-official-par';
