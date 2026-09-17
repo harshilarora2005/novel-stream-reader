@@ -67,7 +67,7 @@ function chapterRow(bookId: string, userId: string, n: number, c: Extracted) {
 export async function runImport(
   sb: Sb,
   userId: string,
-  input: { url: string; from?: number; to?: number },
+  input: { url: string; from?: number | undefined; to?: number | undefined },
   log: Log,
 ) {
   log("info", `Opening ${host(input.url)}`);
@@ -247,7 +247,7 @@ export async function runAddChapter(
 export async function runFetchMore(
   sb: Sb,
   userId: string,
-  input: { slug: string; limit?: number },
+  input: { slug: string; limit?: number | undefined },
   log: Log,
 ) {
   const { data: book } = await sb
