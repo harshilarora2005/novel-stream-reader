@@ -46,7 +46,7 @@ const prefsSchema = z.object({
 
 export type PrefsData = z.infer<typeof prefsSchema>;
 
-const DELAY_MS = 450;
+const DELAY_MS = 250;
 
 export type FetchLogLine = { ms: number; kind: "info" | "ok" | "warn"; msg: string };
 
@@ -113,7 +113,7 @@ export const getChapter = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { data: row } = await context.supabase
       .from("chapters")
-      .select("id,n,title,content,words,flagged,url")
+      .select("id,n,title,content,content_html,words,flagged,url")
       .eq("book_id", data.bookId)
       .eq("n", data.n)
       .maybeSingle();
@@ -263,10 +263,12 @@ export const importUrl = createServerFn({ method: "POST" })
       n: i + 1,
       title: c.title || `Chapter ${i + 1}`,
       content: c.paragraphs.join("\n\n"),
+      content_html: c.html || null,
       words: c.words,
       url: c.url,
       flagged: c.flagged,
     }));
+
     const { error: chErr } = await context.supabase.from("chapters").insert(rows);
     if (chErr) throw new Error(chErr.message);
 
@@ -326,10 +328,12 @@ export const addChapterUrl = createServerFn({ method: "POST" })
       n,
       title: ex.title || `Chapter ${n}`,
       content: ex.paragraphs.join("\n\n"),
+      content_html: ex.html || null,
       words: ex.words,
       url: page.finalUrl,
       flagged: ex.flagged,
     });
+
     if (error) throw new Error(error.message);
     log.add("ok", `Saved as chapter ${n}`);
 
@@ -348,8 +352,9 @@ export const addChapterUrl = createServerFn({ method: "POST" })
 export const fetchMoreChapters = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { slug: string; limit?: number }) =>
-    z.object({ slug: z.string(), limit: z.number().min(1).max(50).optional() }).parse(d),
+    z.object({ slug: z.string(), limit: z.number().min(1).max(5000).optional() }).parse(d),
   )
+
   .handler(async ({ data, context }) => {
     const { fetchPage, extractFromHtml, findNextLink, sleep } = await import("./extract.server");
 
@@ -378,7 +383,7 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
 
     let cursor: string | null = book.next_url;
     let added = 0;
-    const limit = data.limit ?? 25;
+    const limit = data.limit ?? 1000;
     log.add("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
 
     while (cursor && !seen.has(cursor) && added < limit) {
@@ -393,10 +398,12 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
             n,
             title: ex.title || `Chapter ${n}`,
             content: ex.paragraphs.join("\n\n"),
+            content_html: ex.html || null,
             words: ex.words,
             url: page.finalUrl,
             flagged: ex.flagged,
           });
+
           if (error) throw new Error(error.message);
           log.add(
             ex.flagged ? "warn" : "ok",
@@ -587,4 +594,44 @@ export const savePrefs = createServerFn({ method: "POST" })
       });
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+/** Re-fetch a chapter's source page and replace its text with a fresh extraction. */
+export const reextractChapter = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => z.object({ id: z.string() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { fetchPage, extractFromHtml } = await import("./extract.server");
+    const log = makeLog();
+
+    const { data: chapter } = await context.supabase
+      .from("chapters")
+      .select("id,url,title,words")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!chapter) throw new Error("Chapter not found.");
+    if (!chapter.url) throw new Error("This chapter has no source link to re-read.");
+
+    log.add("info", `Re-reading ${host(chapter.url)}`);
+    const page = await fetchPage(chapter.url);
+    const ex = extractFromHtml(page.html, page.finalUrl);
+    if (ex.words < 60) throw new Error("Nothing readable was found on that page.");
+
+    const { error } = await context.supabase
+      .from("chapters")
+      .update({
+        title: ex.title || chapter.title,
+        content: ex.paragraphs.join("\n\n"),
+        content_html: ex.html || null,
+        words: ex.words,
+        flagged: ex.flagged,
+      } as never)
+      .eq("id", chapter.id);
+    if (error) throw new Error(error.message);
+
+    log.add(
+      ex.flagged ? "warn" : "ok",
+      `${ex.title} — ${ex.words} words (was ${chapter.words})${ex.flagged ? " · still looks short" : ""}`,
+    );
+    return { words: ex.words, before: chapter.words, flagged: ex.flagged, log: log.lines };
   });

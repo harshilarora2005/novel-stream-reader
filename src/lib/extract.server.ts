@@ -4,10 +4,12 @@ import { parseHTML } from "linkedom";
 export type ExtractedChapter = {
   title: string;
   paragraphs: string[];
+  html: string;
   words: number;
   url: string;
   flagged: boolean;
 };
+
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -40,7 +42,37 @@ const JUNK = [
   /^(previous|next) chapter/i,
   /^translator('s)? note/i,
   /^author('s)? note/i,
+  /^\d+\s*(comments?|replies)/i,
+  /^(leave a (reply|comment)|post a comment|log in to (reply|comment))/i,
+  /^(related|you may also like|recommended|more chapters|latest chapters)/i,
+  /^(subscribe|join our discord|follow us|donate|buy me a coffee|patreon)/i,
+  /^(tags?|categories|posted (on|by)|published|updated on)\s*:/i,
+  /^(copyright|all rights reserved|©)/i,
+  /^(sponsored|ads? by)/i,
 ];
+
+/** Site furniture that never belongs in a chapter: comments, ads, sharing, related posts. */
+const JUNK_SELECTORS = [
+  "script","style","nav","header","footer","aside","form","iframe","noscript","svg","button","input","select","textarea","video","audio","figure figcaption",
+  "#comments","#comment","#respond","#disqus_thread","#comment-list","#reply-title",
+  '[id*="comment"]','[class*="comment"]','[id*="disqus"]','[class*="disqus"]','[class*="livere"]','[class*="fb-comments"]','[class*="wpd-"]','[id*="wpdiscuz"]',
+  '[class*="advert"]','[class*="adsbygoogle"]','[class*="ad-slot"]','[class*="ad-wrap"]','[class*="ads-"]','[id*="google_ads"]','ins.adsbygoogle',
+  '[class*="share"]','[class*="social"]','[class*="sponsor"]','[class*="newsletter"]','[class*="subscribe"]','[class*="donate"]','[class*="patreon"]',
+  '[class*="related"]','[class*="recommend"]','[class*="popular"]','[class*="sidebar"]','[id*="sidebar"]','[class*="widget"]','[class*="breadcrumb"]',
+  '[class*="pagination"]','[class*="chapter-nav"]','[class*="nav-links"]','[class*="post-meta"]','[class*="entry-meta"]','[class*="author-box"]',
+  '[class*="cookie"]','[class*="banner"]','[class*="popup"]','[class*="modal"]','[class*="toolbar"]','[class*="rating"]','[class*="vote"]',
+  '[aria-hidden="true"]','[hidden]',
+];
+
+function stripJunk(document: Document) {
+  for (const sel of JUNK_SELECTORS) {
+    try {
+      document.querySelectorAll(sel).forEach((el) => el.remove());
+    } catch {
+      /* ignore unsupported selector */
+    }
+  }
+}
 
 function cleanParagraphs(text: string): string[] {
   return text
@@ -50,14 +82,52 @@ function cleanParagraphs(text: string): string[] {
     .filter((l) => !JUNK.some((re) => re.test(l)));
 }
 
+const KEEP_TAGS = new Set([
+  "P","BR","EM","I","STRONG","B","U","S","SPAN","BLOCKQUOTE","HR","IMG",
+  "H2","H3","H4","UL","OL","LI","SUP","SUB","SMALL","FIGURE","FIGCAPTION","CENTER","DIV",
+]);
+
+/** Keep italics, bold, images and paragraph structure; drop everything else. */
+function sanitizeHtml(fragmentHtml: string, base: string): string {
+  const { document } = parseHTML(`<div id="root">${fragmentHtml}</div>`);
+  const root = document.getElementById("root");
+  if (!root) return "";
+  stripJunk(document as unknown as Document);
+
+  const walk = (el: Element) => {
+    for (const child of [...el.children]) walk(child as Element);
+    const tag = el.tagName.toUpperCase();
+    if (!KEEP_TAGS.has(tag)) {
+      el.replaceWith(...[...el.childNodes]);
+      return;
+    }
+    for (const attr of [...el.attributes]) el.removeAttribute(attr.name);
+    if (tag === "IMG") {
+      const src = absolute(el.getAttribute("data-src") || el.getAttribute("src") || "", base);
+      if (!src) {
+        el.remove();
+        return;
+      }
+      el.setAttribute("src", src);
+      el.setAttribute("loading", "lazy");
+      el.setAttribute("alt", "");
+    }
+  };
+  for (const child of [...root.children]) walk(child as Element);
+
+  return (root.innerHTML || "")
+    .replace(/<div>\s*<\/div>/g, "")
+    .replace(/<p>\s*(&nbsp;)?\s*<\/p>/g, "")
+    .trim();
+}
+
 export function extractFromHtml(html: string, url: string): ExtractedChapter {
   const { document } = parseHTML(html);
-  document
-    .querySelectorAll("script,style,nav,header,footer,aside,form,iframe,noscript")
-    .forEach((el) => el.remove());
+  stripJunk(document as unknown as Document);
 
   let title = "";
   let paragraphs: string[] = [];
+  let richHtml = "";
 
   try {
     const article = new Readability(document as unknown as Document, {
@@ -66,6 +136,7 @@ export function extractFromHtml(html: string, url: string): ExtractedChapter {
     if (article) {
       title = (article.title ?? "").trim();
       paragraphs = cleanParagraphs(article.textContent ?? "");
+      richHtml = sanitizeHtml(article.content ?? "", url);
     }
   } catch {
     /* fall through to heuristic */
@@ -76,7 +147,13 @@ export function extractFromHtml(html: string, url: string): ExtractedChapter {
       .map((p) => (p.textContent ?? "").replace(/\s+/g, " ").trim())
       .filter((t) => t.length > 1);
     const fallback = cleanParagraphs(nodes.join("\n"));
-    if (fallback.join(" ").length > paragraphs.join(" ").length) paragraphs = fallback;
+    if (fallback.join(" ").length > paragraphs.join(" ").length) {
+      paragraphs = fallback;
+      richHtml = sanitizeHtml(
+        [...document.querySelectorAll("p")].map((p) => p.outerHTML).join("\n"),
+        url,
+      );
+    }
   }
 
   if (!title) {
@@ -85,8 +162,16 @@ export function extractFromHtml(html: string, url: string): ExtractedChapter {
   }
 
   const words = paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
-  return { title: title.slice(0, 200) || "Chapter", paragraphs, words, url, flagged: words < 250 };
+  return {
+    title: title.slice(0, 200) || "Chapter",
+    paragraphs,
+    html: richHtml,
+    words,
+    url,
+    flagged: words < 250,
+  };
 }
+
 
 /** Drop the trailing site name web novel hosts append to page titles. */
 function stripSite(title: string, site: string) {
