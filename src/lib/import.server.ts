@@ -13,16 +13,16 @@ import {
 type Sb = SupabaseClient<Database>;
 export type Log = (kind: "info" | "ok" | "warn", msg: string) => void;
 
-const DELAY_MS = 450;
+const DELAY_MS = 120;
 const MIN_WORDS = 60;
 /** Keep a chapter-chain request below common hosting execution limits. */
 const CHAIN_PASS_SIZE = 20;
 /** How many unreadable pages in a row before we accept the chain has ended. */
 const MAX_MISSES = 4;
 
-/** Politeness pause with a little jitter so hosts see human-ish pacing. */
+/** Small jitter avoids bursty traffic without making long books painfully slow. */
 function pause() {
-  return sleep(DELAY_MS + Math.floor(Math.random() * 250));
+  return sleep(DELAY_MS + Math.floor(Math.random() * 100));
 }
 
 /**
@@ -171,7 +171,7 @@ export async function runImport(
           log("warn", "No more chapters could be loaded — stopping here");
           break;
         }
-        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        log("warn", `Both fetchers missed a chapter — trying the next link (${misses}/${MAX_MISSES})`);
         cursor = guess;
       }
     }
@@ -331,7 +331,7 @@ export async function runFetchMore(
           log("warn", "No more chapters could be loaded — stopping here");
           break;
         }
-        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        log("warn", `Both fetchers missed a chapter — trying the next link (${misses}/${MAX_MISSES})`);
         cursor = guess;
       }
       await pause();
