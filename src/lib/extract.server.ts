@@ -21,7 +21,7 @@ const UA =
 export async function fetchPage(
   url: string,
   attempts = 2,
-): Promise<{ html: string; finalUrl: string }> {
+): Promise<{ html: string; finalUrl: string; source: "direct" | "dynamic" }> {
   let lastError = "";
   for (let i = 0; i < attempts; i++) {
     if (i > 0) await sleep(Math.min(15000, 1500 * 2 ** (i - 1)) + Math.random() * 400);
@@ -36,7 +36,7 @@ export async function fetchPage(
       });
       if (res.ok) {
         const html = await res.text();
-        return { html, finalUrl: res.url || url };
+        return { html, finalUrl: res.url || url, source: "direct" };
       }
       lastError = `${res.status}`;
       // Throttled or a server hiccup: worth another try. Anything else is final.
@@ -67,7 +67,9 @@ type FirecrawlDocument = {
   metadata?: { sourceURL?: string; url?: string };
 };
 
-async function fetchDynamicPage(url: string): Promise<{ html: string; finalUrl: string }> {
+async function fetchDynamicPage(
+  url: string,
+): Promise<{ html: string; finalUrl: string; source: "dynamic" }> {
   const lovableKey = process.env['LOVABLE_API_KEY'];
   const firecrawlKey = process.env['FIRECRAWL_API_KEY'];
   if (!lovableKey || !firecrawlKey) throw new Error("dynamic fallback is unavailable");
@@ -100,6 +102,7 @@ async function fetchDynamicPage(url: string): Promise<{ html: string; finalUrl: 
   return {
     html,
     finalUrl: document.metadata?.sourceURL || document.metadata?.url || url,
+    source: "dynamic",
   };
 }
 
