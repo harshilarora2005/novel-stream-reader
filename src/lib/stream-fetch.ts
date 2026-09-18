@@ -24,7 +24,7 @@ const PASS_SIZE = 20;
 const MAX_CHAPTERS = 1000;
 
 function coolDown() {
-  return new Promise((resolve) => setTimeout(resolve, 1800));
+  return new Promise((resolve) => setTimeout(resolve, 350));
 }
 
 /** Calls the fetch endpoint and reports each log line as it arrives. */

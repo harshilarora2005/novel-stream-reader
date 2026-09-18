@@ -20,8 +20,8 @@ const UA =
  */
 export async function fetchPage(
   url: string,
-  attempts = 4,
-): Promise<{ html: string; finalUrl: string }> {
+  attempts = 2,
+): Promise<{ html: string; finalUrl: string; source: "direct" | "dynamic" }> {
   let lastError = "";
   for (let i = 0; i < attempts; i++) {
     if (i > 0) await sleep(Math.min(15000, 1500 * 2 ** (i - 1)) + Math.random() * 400);
@@ -36,7 +36,7 @@ export async function fetchPage(
       });
       if (res.ok) {
         const html = await res.text();
-        return { html, finalUrl: res.url || url };
+        return { html, finalUrl: res.url || url, source: "direct" };
       }
       lastError = `${res.status}`;
       // Throttled or a server hiccup: worth another try. Anything else is final.
@@ -47,7 +47,63 @@ export async function fetchPage(
       lastError = err instanceof Error ? err.message : "network error";
     }
   }
-  throw new Error(`Could not load that page (${lastError || "no response"}).`);
+
+  // Some novel hosts block a long run from one server even though the page
+  // still opens in a browser. Firecrawl renders it from a separate fetch
+  // network, so use it as a circuit-breaker instead of repeating slow retries.
+  try {
+    return await fetchDynamicPage(url);
+  } catch (fallbackError) {
+    const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : "dynamic fetch failed";
+    throw new Error(
+      `Could not load that page (${lastError || "no response"}; ${fallbackMessage}).`,
+    );
+  }
+}
+
+type FirecrawlDocument = {
+  html?: string;
+  rawHtml?: string;
+  metadata?: { sourceURL?: string; url?: string };
+};
+
+async function fetchDynamicPage(
+  url: string,
+): Promise<{ html: string; finalUrl: string; source: "dynamic" }> {
+  const lovableKey = process.env['LOVABLE_API_KEY'];
+  const firecrawlKey = process.env['FIRECRAWL_API_KEY'];
+  if (!lovableKey || !firecrawlKey) throw new Error("dynamic fallback is unavailable");
+
+  const response = await fetch("https://connector-gateway.lovable.dev/firecrawl/v2/scrape", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${lovableKey}`,
+      "X-Connection-Api-Key": firecrawlKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      url,
+      formats: ["html", "rawHtml"],
+      onlyMainContent: false,
+      waitFor: 500,
+    }),
+  });
+
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 240);
+    console.error(`Dynamic chapter fetch failed [${response.status}]: ${detail}`);
+    throw new Error(`dynamic fallback returned ${response.status}`);
+  }
+
+  const payload = (await response.json()) as FirecrawlDocument & { data?: FirecrawlDocument };
+  const document = payload.data ?? payload;
+  const html = document.rawHtml || document.html || "";
+  if (!html) throw new Error("dynamic fallback returned no page content");
+  return {
+    html,
+    finalUrl: document.metadata?.sourceURL || document.metadata?.url || url,
+    source: "dynamic",
+  };
 }
 
 

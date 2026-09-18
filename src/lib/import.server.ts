@@ -13,16 +13,16 @@ import {
 type Sb = SupabaseClient<Database>;
 export type Log = (kind: "info" | "ok" | "warn", msg: string) => void;
 
-const DELAY_MS = 450;
+const DELAY_MS = 120;
 const MIN_WORDS = 60;
 /** Keep a chapter-chain request below common hosting execution limits. */
 const CHAIN_PASS_SIZE = 20;
 /** How many unreadable pages in a row before we accept the chain has ended. */
 const MAX_MISSES = 4;
 
-/** Politeness pause with a little jitter so hosts see human-ish pacing. */
+/** Small jitter avoids bursty traffic without making long books painfully slow. */
 function pause() {
-  return sleep(DELAY_MS + Math.floor(Math.random() * 250));
+  return sleep(DELAY_MS + Math.floor(Math.random() * 100));
 }
 
 /**
@@ -92,6 +92,7 @@ export async function runImport(
 ) {
   log("info", `Opening ${host(input.url)}`);
   const first = await fetchPage(input.url);
+  if (first.source === "dynamic") log("info", "Direct request was blocked · dynamic fetcher took over");
   const meta = pageMeta(first.html, first.finalUrl);
   const { links, isIndex, self: selfExtract } = detect(first.html, first.finalUrl);
 
@@ -120,6 +121,7 @@ export async function runImport(
     for (const [i, t] of targets.entries()) {
       try {
         const page = i === 0 && t.url === first.finalUrl ? first : await fetchPage(t.url);
+        if (page.source === "dynamic") log("info", `Dynamic fetcher recovered ${t.title || `chapter ${i + 1}`}`);
         const ex = extractFromHtml(page.html, t.url);
         if (t.title && t.title.length > 2) ex.title = t.title;
         if (ex.words > MIN_WORDS) {
@@ -152,6 +154,7 @@ export async function runImport(
       await pause();
       try {
         const page = await fetchPage(current);
+        if (page.source === "dynamic") log("info", `Dynamic fetcher recovered chapter ${collected.length + 1}`);
         const ex = extractFromHtml(page.html, current);
         if (ex.words > MIN_WORDS) {
           collected.push(ex);
@@ -171,7 +174,7 @@ export async function runImport(
           log("warn", "No more chapters could be loaded — stopping here");
           break;
         }
-        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        log("warn", `Both fetchers missed a chapter — trying the next link (${misses}/${MAX_MISSES})`);
         cursor = guess;
       }
     }
@@ -247,6 +250,7 @@ export async function runAddChapter(
 
   log("info", `Opening ${host(input.url)}`);
   const page = await fetchPage(input.url);
+  if (page.source === "dynamic") log("info", "Direct request was blocked · dynamic fetcher took over");
   const ex = extractFromHtml(page.html, page.finalUrl);
   if (ex.words < MIN_WORDS) throw new Error("Nothing readable was found on that page.");
   log(
@@ -319,6 +323,7 @@ export async function runFetchMore(
       seen.add(current);
       try {
         const page = await fetchPage(current);
+        if (page.source === "dynamic") log("info", `Dynamic fetcher recovered chapter ${n}`);
         const ex = extractFromHtml(page.html, page.finalUrl);
         if (ex.words > MIN_WORDS) await save(ex);
         else log("warn", "Skipped a page with too little text");
@@ -331,7 +336,7 @@ export async function runFetchMore(
           log("warn", "No more chapters could be loaded — stopping here");
           break;
         }
-        log("warn", `A chapter link wouldn't load — trying the next one (${misses}/${MAX_MISSES})`);
+        log("warn", `Both fetchers missed a chapter — trying the next link (${misses}/${MAX_MISSES})`);
         cursor = guess;
       }
       await pause();
@@ -353,6 +358,7 @@ export async function runFetchMore(
         seen.add(link.url);
         try {
           const chapterPage = await fetchPage(link.url);
+          if (chapterPage.source === "dynamic") log("info", `Dynamic fetcher recovered ${link.title || `chapter ${n}`}`);
           const ex = extractFromHtml(chapterPage.html, link.url);
           if (link.title && link.title.length > 2) ex.title = link.title;
           if (ex.words > MIN_WORDS) await save(ex);
@@ -394,6 +400,7 @@ export async function runReextract(sb: Sb, input: { id: string }, log: Log) {
 
   log("info", `Re-reading ${host(chapter.url)}`);
   const page = await fetchPage(chapter.url);
+  if (page.source === "dynamic") log("info", "Direct request was blocked · dynamic fetcher took over");
   const ex = extractFromHtml(page.html, page.finalUrl);
   if (ex.words < MIN_WORDS) throw new Error("Nothing readable was found on that page.");
 
