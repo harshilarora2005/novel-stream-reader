@@ -8,7 +8,8 @@ const bodySchema = z.object({
   id: z.string().optional(),
   from: z.number().int().min(1).optional(),
   to: z.number().int().min(1).optional(),
-  limit: z.number().int().min(1).max(5000).optional(),
+  limit: z.number().int().min(1).optional(),
+  engine: z.enum(["direct", "dynamic"]).optional(),
 });
 
 /** Streams the fetch log line by line while the work happens. */
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/api/fetch-stream")({
                 result = await runners.runImport(
                   session.supabase,
                   session.userId,
-                  { url: body.url, ...(body.from ? { from: body.from } : {}), ...(body.to ? { to: body.to } : {}) },
+                  { url: body.url, ...(body.from ? { from: body.from } : {}), ...(body.to ? { to: body.to } : {}), ...(body.engine ? { engine: body.engine } : {}) },
                   log,
                 );
               } else if (body.action === "more") {
@@ -55,7 +56,7 @@ export const Route = createFileRoute("/api/fetch-stream")({
                 result = await runners.runFetchMore(
                   session.supabase,
                   session.userId,
-                  { slug: body.slug, ...(body.limit ? { limit: body.limit } : {}) },
+                  { slug: body.slug, ...(body.limit ? { limit: body.limit } : {}), ...(body.engine ? { engine: body.engine } : {}) },
                   log,
                 );
               } else if (body.action === "chapter") {
@@ -63,12 +64,12 @@ export const Route = createFileRoute("/api/fetch-stream")({
                 result = await runners.runAddChapter(
                   session.supabase,
                   session.userId,
-                  { slug: body.slug, url: body.url },
+                  { slug: body.slug, url: body.url, ...(body.engine ? { engine: body.engine } : {}) },
                   log,
                 );
               } else {
                 if (!body.id) throw new Error("A chapter is required.");
-                result = await runners.runReextract(session.supabase, { id: body.id }, log);
+                result = await runners.runReextract(session.supabase, { id: body.id, ...(body.engine ? { engine: body.engine } : {}) }, log);
               }
               send({ t: "done", result });
             } catch (error) {

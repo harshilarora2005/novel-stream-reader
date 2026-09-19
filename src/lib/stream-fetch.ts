@@ -9,6 +9,7 @@ export type StreamBody = {
   from?: number;
   to?: number;
   limit?: number;
+  engine?: "direct" | "dynamic";
 };
 
 export type ImportResult = {
@@ -21,7 +22,7 @@ export type ImportResult = {
 export type MoreResult = { added: number; next: boolean };
 
 const PASS_SIZE = 20;
-const MAX_CHAPTERS = 1000;
+const MAX_CHAPTERS = Number.MAX_SAFE_INTEGER;
 
 function coolDown() {
   return new Promise((resolve) => setTimeout(resolve, 350));
@@ -105,7 +106,7 @@ export async function runResumableImport(
     report({ ms: 0, kind: "info", msg: `Saved checkpoint · starting a fresh pass from chapter ${chapters + 1}` });
     await coolDown();
     const pass = await runStreamed<MoreResult>(
-      { action: "more", slug: first.slug, limit: Math.min(PASS_SIZE, MAX_CHAPTERS - chapters) },
+      { action: "more", slug: first.slug, limit: PASS_SIZE, ...(body.engine ? { engine: body.engine } : {}) },
       report,
     );
     chapters += pass.added;
@@ -121,6 +122,7 @@ export async function runResumableImport(
 export async function runResumableMore(
   slug: string,
   onLine: (line: FetchLogLine) => void,
+  engine: "direct" | "dynamic" = "direct",
 ): Promise<MoreResult> {
   const started = Date.now();
   const report = (line: FetchLogLine) => onLine({ ...line, ms: Date.now() - started });
@@ -128,7 +130,7 @@ export async function runResumableMore(
   let next: boolean = true;
   while (next && added < MAX_CHAPTERS) {
     const pass = await runStreamed<MoreResult>(
-      { action: "more", slug, limit: Math.min(PASS_SIZE, MAX_CHAPTERS - added) },
+      { action: "more", slug, limit: PASS_SIZE, engine },
       report,
     );
     added += pass.added;

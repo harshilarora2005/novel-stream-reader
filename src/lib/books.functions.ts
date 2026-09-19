@@ -103,10 +103,14 @@ export const getChapter = createServerFn({ method: "GET" })
 /** Look at a link and report what would be imported, without saving anything. */
 export const previewSourceUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { url: string }) => z.object({ url: z.string().url() }).parse(d))
+  .inputValidator((d: { url: string; engine?: "direct" | "dynamic" }) =>
+    z
+      .object({ url: z.string().url(), engine: z.enum(["direct", "dynamic"]).optional() })
+      .parse(d),
+  )
   .handler(async ({ data }) => {
     const { previewSource } = await import("./import.server");
-    return previewSource(data.url);
+    return previewSource(data.url, data.engine ?? "direct");
   });
 
 export const importUrl = createServerFn({ method: "POST" })
