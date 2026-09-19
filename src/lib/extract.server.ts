@@ -430,7 +430,11 @@ export function findNextLink(html: string, base: string): string | null {
     if (abs && abs.split("#")[0] !== baseClean) return abs.split("#")[0]!;
   }
 
-  const current = tailNumber(new URL(baseClean).pathname);
+  // Prefer the episode/chapter number the page announces; URL tails often
+  // carry a part number ("…-success-1") that is not the chapter number.
+  const heading = `${document.querySelector("h1,h2")?.textContent ?? ""} ${document.title ?? ""}`;
+  const labelled = heading.match(/\b(?:episode|chapter|ep|ch|part)\s*(\d+)/i);
+  const current = labelled ? Number(labelled[1]) : tailNumber(new URL(baseClean).pathname);
   let numbered: string | null = null;
 
   for (const a of [...document.querySelectorAll("a[href]")]) {
