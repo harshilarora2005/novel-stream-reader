@@ -14,14 +14,20 @@ export type ExtractedChapter = {
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
+export type Engine = "direct" | "dynamic";
+
 /**
- * Fetch a page, retrying when the host throttles us (429/5xx) or the network
- * blips. Long chapter runs otherwise die the moment a site rate-limits.
+ * Fetch a page with the engine the reader chose. "direct" is fast and free;
+ * "dynamic" renders the page through Firecrawl for hosts that block us.
+ * No silent switching between the two — the choice is the reader's.
  */
 export async function fetchPage(
   url: string,
+  engine: Engine = "direct",
   attempts = 2,
 ): Promise<{ html: string; finalUrl: string; source: "direct" | "dynamic" }> {
+  if (engine === "dynamic") return fetchDynamicPage(url);
+
   let lastError = "";
   for (let i = 0; i < attempts; i++) {
     if (i > 0) await sleep(Math.min(15000, 1500 * 2 ** (i - 1)) + Math.random() * 400);
@@ -48,18 +54,9 @@ export async function fetchPage(
     }
   }
 
-  // Some novel hosts block a long run from one server even though the page
-  // still opens in a browser. Firecrawl renders it from a separate fetch
-  // network, so use it as a circuit-breaker instead of repeating slow retries.
-  try {
-    return await fetchDynamicPage(url);
-  } catch (fallbackError) {
-    const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : "dynamic fetch failed";
-    throw new Error(
-      `Could not load that page (${lastError || "no response"}; ${fallbackMessage}).`,
-    );
-  }
+  throw new Error(`Could not load that page (${lastError || "no response"}).`);
 }
+
 
 type FirecrawlDocument = {
   html?: string;
@@ -364,11 +361,11 @@ const CHAPTERISH = /(chapter|chap[\s._-]?\d|\bch[\s._-]?\d|episode|part[\s._-]?\
 
 export function findChapterLinks(html: string, base: string) {
   const { document } = parseHTML(html);
-  const host = new URL(base).hostname;
-  const out: { url: string; title: string }[] = [];
+  const found: { url: string; title: string; host: string }[] = [];
   const seen = new Set<string>();
 
   for (const a of [...document.querySelectorAll("a[href]")]) {
+    if (inComments(a)) continue;
     const href = a.getAttribute("href") ?? "";
     if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
     const abs = absolute(href, base);
@@ -379,7 +376,7 @@ export function findChapterLinks(html: string, base: string) {
     } catch {
       continue;
     }
-    if (u.hostname !== host) continue;
+    if (u.protocol !== "http:" && u.protocol !== "https:") continue;
     const text = (a.textContent ?? "").replace(/\s+/g, " ").trim();
     const clean = abs.split("#")[0]!;
     if (seen.has(clean)) continue;
@@ -387,31 +384,88 @@ export function findChapterLinks(html: string, base: string) {
     if (/next|previous|prev|latest|last chapter|first chapter/i.test(text) && text.length < 20)
       continue;
     seen.add(clean);
-    out.push({ url: clean, title: text || "Chapter" });
+    found.push({ url: clean, title: text || "Chapter", host: u.hostname });
   }
-  return out;
+
+  // Some contents pages link chapters on a sister domain (a mirror that
+  // redirects back). Keep whichever host supplies most of the chapters
+  // instead of assuming the list lives on the same site.
+  const counts = new Map<string, number>();
+  for (const link of found) counts.set(link.host, (counts.get(link.host) ?? 0) + 1);
+  let main = new URL(base).hostname;
+  let bestCount = 0;
+  for (const [hostname, count] of counts) {
+    if (count > bestCount) {
+      main = hostname;
+      bestCount = count;
+    }
+  }
+
+  return found.filter((l) => l.host === main).map(({ url, title }) => ({ url, title }));
+}
+
+/** Links inside a comment thread are never the story or the next chapter. */
+function inComments(el: Element): boolean {
+  let node: Element | null = el;
+  for (let depth = 0; node && depth < 12; depth++) {
+    const name = `${node.getAttribute?.("id") ?? ""} ${node.getAttribute?.("class") ?? ""}`;
+    if (/comment|disqus|respond|wpd|reply/i.test(name)) return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+/** The trailing number in a chapter URL or link label, if there is one. */
+function tailNumber(value: string): number | null {
+  const m = value.match(/(\d+)(?!.*\d)/);
+  return m ? Number(m[1]) : null;
 }
 
 export function findNextLink(html: string, base: string): string | null {
   const { document } = parseHTML(html);
-  const rel = document.querySelector('a[rel="next"]')?.getAttribute("href");
-  if (rel) return absolute(rel, base);
+  const baseClean = base.split("#")[0]!;
+  const rel = document.querySelector('a[rel="next"]');
+  if (rel && !inComments(rel)) {
+    const abs = absolute(rel.getAttribute("href") ?? "", base);
+    if (abs && abs.split("#")[0] !== baseClean) return abs.split("#")[0]!;
+  }
+
+  // Prefer the episode/chapter number the page announces; URL tails often
+  // carry a part number ("…-success-1") that is not the chapter number.
+  const heading = `${document.querySelector("h1,h2")?.textContent ?? ""} ${document.title ?? ""}`;
+  const labelled = heading.match(/\b(?:episode|chapter|ep|ch|part)\s*(\d+)/i);
+  const current = labelled ? Number(labelled[1]) : tailNumber(new URL(baseClean).pathname);
+  let numbered: string | null = null;
+
   for (const a of [...document.querySelectorAll("a[href]")]) {
+    if (inComments(a)) continue;
+    const href = a.getAttribute("href") ?? "";
+    if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
+    if (/replytocom|#comment/i.test(href)) continue;
+    const abs = absolute(href, base);
+    if (!abs || abs.split("#")[0] === baseClean) continue;
+    const target = abs.split("#")[0]!;
+
     const text = (a.textContent ?? "").replace(/\s+/g, " ").trim().toLowerCase();
     const cls = `${a.getAttribute("class") ?? ""} ${a.getAttribute("id") ?? ""}`.toLowerCase();
     if (
       /^(next|next chapter|next ›|next »|»|›|continue)$/.test(text) ||
-      /\bnext[\s-]?(chapter|chap|page)\b/.test(text) ||
+      /\bnext[\s-]?(chapter|chap|page|episode)\b/.test(text) ||
       /next[-_]?chap|nextchap|btn-next|next-page/.test(cls)
     ) {
-      const href = a.getAttribute("href") ?? "";
-      if (!href || href.startsWith("#") || href.startsWith("javascript:")) continue;
-      const abs = absolute(href, base);
-      if (abs && abs.split("#")[0] !== base.split("#")[0]) return abs.split("#")[0]!;
+      return target;
+    }
+
+    // Many hosts label the link with the following number instead
+    // ("Episode 12", "Chapter 12") — accept that as the next chapter.
+    if (!numbered && current !== null && /^(episode|chapter|ch|ep|part)\b/i.test(text)) {
+      if (tailNumber(text) === current + 1) numbered = target;
     }
   }
-  return null;
+
+  return numbered;
 }
+
 
 export function slugify(s: string) {
   return (
