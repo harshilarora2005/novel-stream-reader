@@ -73,6 +73,7 @@ function BookDetail() {
   const [chapterUrl, setChapterUrl] = useState("");
   const [liveLog, setLiveLog] = useState<FetchLogLine[]>([]);
   const [search, setSearch] = useState("");
+  const [engine, setEngine] = useState<"direct" | "dynamic">("direct");
   const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
   const [draft, setDraft] = useState<DetailsDraft | null>(null);
   const [savedDraft, setSavedDraft] = useState<DetailsDraft | null>(null);
@@ -156,7 +157,7 @@ function BookDetail() {
     mutationFn: (url: string) => {
       setLiveLog([]);
       return runStreamed<{ added: number; title: string; next: boolean }>(
-        { action: "chapter", slug, url },
+        { action: "chapter", slug, url, engine },
         (line) => setLiveLog((lines) => [...lines, line]),
       );
     },
@@ -168,6 +169,7 @@ function BookDetail() {
       return runResumableMore(
         slug,
         (line) => setLiveLog((lines) => [...lines, line]),
+        engine,
       );
     },
     onSuccess: refresh,
@@ -176,7 +178,7 @@ function BookDetail() {
     mutationFn: (id: string) => {
       setLiveLog([]);
       return runStreamed<{ words: number; before: number; flagged: boolean }>(
-        { action: "reextract", id },
+        { action: "reextract", id, engine },
         (line) => setLiveLog((lines) => [...lines, line]),
       );
     },
@@ -286,6 +288,15 @@ function BookDetail() {
                 <Input value={chapterUrl} onChange={(e) => setChapterUrl(e.target.value)} disabled={addChapterMutation.isPending} placeholder="Paste one chapter link…" className="min-w-0" />
                 <Button disabled={addChapterMutation.isPending} className="w-full sm:w-auto">{addChapterMutation.isPending ? <Loader2 className="animate-spin" /> : <Plus />}Add chapter</Button>
               </form>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tint">Extractor</span>
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-line p-1">
+                  {([["direct", "Normal"], ["dynamic", "Dynamic"]] as const).map(([value, label]) => (
+                    <Button key={value} type="button" size="sm" variant={engine === value ? "secondary" : "ghost"} onClick={() => setEngine(value)} className="h-7 px-3">{label}</Button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-ink-soft">{engine === "direct" ? "Fast and free." : "For sites that block the normal one."}</span>
+              </div>
               {addChapterMutation.isError && <p className="mt-2 text-xs text-destructive">{(addChapterMutation.error as Error).message || "That chapter couldn't be read."}</p>}
               {book.next_url && <Button variant="outline" onClick={() => moreMutation.mutate()} disabled={moreMutation.isPending} className="mt-2 w-full">{moreMutation.isPending && <Loader2 className="animate-spin" />}{moreMutation.isPending ? "Following next chapters…" : "Fetch newer chapters"}</Button>}
               <FetchLog lines={liveLog} title="Fetch log" />

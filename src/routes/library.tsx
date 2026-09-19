@@ -54,6 +54,7 @@ function Library() {
   const [sortBy, setSortBy] = useState<"recent" | "added" | "title" | "progress">("recent");
   const [liveLog, setLiveLog] = useState<FetchLogLine[]>([]);
   const [range, setRange] = useState({ from: "1", to: "" });
+  const [engine, setEngine] = useState<"direct" | "dynamic">("direct");
   const fetchBooks = useServerFn(listBooks);
   const previewSource = useServerFn(previewSourceUrl);
 
@@ -77,7 +78,7 @@ function Library() {
   });
 
   const previewer = useMutation({
-    mutationFn: (link: string) => previewSource({ data: { url: link } }),
+    mutationFn: (link: string) => previewSource({ data: { url: link, engine } }),
     onSuccess: (data) => setRange({ from: "1", to: String(data.total || "") }),
   });
 
@@ -85,7 +86,7 @@ function Library() {
     mutationFn: (input: { url: string; from?: number; to?: number }) => {
       setLiveLog([]);
       return runResumableImport(
-        { action: "import", ...input },
+        { action: "import", engine, ...input },
         (line) => setLiveLog((lines) => [...lines, line]),
       );
     },
@@ -195,9 +196,31 @@ function Library() {
             {importer.isPending ? "Reading…" : "Add"}
           </button>
         </form>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tint">Extractor</span>
+          <div className="grid grid-cols-2 gap-1 rounded-md border border-line p-1">
+            {([["direct", "Normal"], ["dynamic", "Dynamic"]] as const).map(([value, label]) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={engine === value ? "secondary" : "ghost"}
+                onClick={() => setEngine(value)}
+                className="h-7 px-3"
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <span className="text-[11px] text-ink-soft">
+            {engine === "direct"
+              ? "Fast and free. Use this first."
+              : "Renders the page elsewhere — slower, for sites that block us."}
+          </span>
+        </div>
         {importer.isPending && (
           <p className="mt-2 font-mono text-[11px] text-ink-soft">
-            Fetching in saved 20-chapter passes. Long books continue automatically, up to 1,000 chapters.
+            Saving every 20 chapters and continuing automatically — no chapter limit.
           </p>
         )}
         {importer.isError && (
