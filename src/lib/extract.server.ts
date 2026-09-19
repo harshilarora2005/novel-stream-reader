@@ -14,14 +14,20 @@ export type ExtractedChapter = {
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
+export type Engine = "direct" | "dynamic";
+
 /**
- * Fetch a page, retrying when the host throttles us (429/5xx) or the network
- * blips. Long chapter runs otherwise die the moment a site rate-limits.
+ * Fetch a page with the engine the reader chose. "direct" is fast and free;
+ * "dynamic" renders the page through Firecrawl for hosts that block us.
+ * No silent switching between the two — the choice is the reader's.
  */
 export async function fetchPage(
   url: string,
+  engine: Engine = "direct",
   attempts = 2,
 ): Promise<{ html: string; finalUrl: string; source: "direct" | "dynamic" }> {
+  if (engine === "dynamic") return fetchDynamicPage(url);
+
   let lastError = "";
   for (let i = 0; i < attempts; i++) {
     if (i > 0) await sleep(Math.min(15000, 1500 * 2 ** (i - 1)) + Math.random() * 400);
@@ -48,18 +54,9 @@ export async function fetchPage(
     }
   }
 
-  // Some novel hosts block a long run from one server even though the page
-  // still opens in a browser. Firecrawl renders it from a separate fetch
-  // network, so use it as a circuit-breaker instead of repeating slow retries.
-  try {
-    return await fetchDynamicPage(url);
-  } catch (fallbackError) {
-    const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : "dynamic fetch failed";
-    throw new Error(
-      `Could not load that page (${lastError || "no response"}; ${fallbackMessage}).`,
-    );
-  }
+  throw new Error(`Could not load that page (${lastError || "no response"}).`);
 }
+
 
 type FirecrawlDocument = {
   html?: string;
