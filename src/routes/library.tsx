@@ -100,6 +100,15 @@ function Library() {
     },
   });
 
+  const uploader = useMutation({
+    mutationFn: async (file: File) => {
+      const base64 = await fileToBase64(file);
+      return uploadBook({ data: { name: file.name, base64 } });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["books"] });
+    },
+  });
 
   async function signOut() {
     await queryClient.cancelQueries();
