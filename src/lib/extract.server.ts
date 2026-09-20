@@ -235,8 +235,51 @@ function sanitizeHtml(fragmentHtml: string, base: string): string {
     .trim();
 }
 
+/**
+ * Some hosts write a whole chapter as one block with <br> line breaks instead of
+ * paragraphs. Turn those line breaks into real paragraphs so the rest of the
+ * extractor (which counts <p> elements) can see the story.
+ */
+function normalizeBrParagraphs(document: Document) {
+  const containers = [...document.querySelectorAll("p,div,article,section,main,span")].filter(
+    (el) => {
+      const brs = [...el.children].filter((c) => c.tagName.toUpperCase() === "BR").length;
+      if (brs < 4) return false;
+      // Only rewrite the innermost block that owns the line breaks.
+      return el.querySelectorAll("p").length === 0;
+    },
+  );
+
+  for (const el of containers) {
+    const groups: Node[][] = [[]];
+    for (const node of [...el.childNodes]) {
+      if ((node as Element).tagName?.toUpperCase() === "BR") {
+        if (groups[groups.length - 1]!.length) groups.push([]);
+        continue;
+      }
+      groups[groups.length - 1]!.push(node);
+    }
+
+    const paragraphs = groups
+      .filter((g) => g.some((n) => (n.textContent ?? "").trim().length > 0))
+      .map((g) => {
+        const p = document.createElement("p");
+        for (const node of g) p.appendChild(node);
+        return p;
+      });
+    if (paragraphs.length < 3) continue;
+
+    if (el.tagName.toUpperCase() === "P" || el.tagName.toUpperCase() === "SPAN") {
+      el.replaceWith(...paragraphs);
+    } else {
+      el.replaceChildren(...paragraphs);
+    }
+  }
+}
+
 export function extractFromHtml(html: string, url: string): ExtractedChapter {
   const { document } = parseHTML(html);
+  normalizeBrParagraphs(document as unknown as Document);
   const contentRoot = findContentRoot(document as unknown as Document);
   stripJunk(document as unknown as Document, contentRoot);
 
