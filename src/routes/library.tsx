@@ -2,8 +2,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Loader2, Search, X } from "lucide-react";
+import { ArrowRight, Loader2, Search, Upload, X } from "lucide-react";
 import { listBooks, previewSourceUrl, type BookRow } from "@/lib/books.functions";
+import { importBookFile } from "@/lib/uploads.functions";
+import { fileToBase64 } from "@/lib/file-base64";
 import { runResumableImport } from "@/lib/stream-fetch";
 import type { FetchLogLine } from "@/lib/fetch-log";
 import { supabase } from "@/integrations/supabase/client";
@@ -57,6 +59,7 @@ function Library() {
   const [engine, setEngine] = useState<"direct" | "dynamic">("direct");
   const fetchBooks = useServerFn(listBooks);
   const previewSource = useServerFn(previewSourceUrl);
+  const uploadBook = useServerFn(importBookFile);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -97,6 +100,15 @@ function Library() {
     },
   });
 
+  const uploader = useMutation({
+    mutationFn: async (file: File) => {
+      const base64 = await fileToBase64(file);
+      return uploadBook({ data: { name: file.name, base64 } });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["books"] });
+    },
+  });
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -228,6 +240,45 @@ function Library() {
             {(importer.error as Error).message || "That link couldn't be read."}
           </p>
         )}
+
+        <div className="mt-3 rounded-xl border border-dashed border-line bg-paper-deep/40 p-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Upload aria-hidden="true" className="size-4 shrink-0 text-tint" />
+            <p className="min-w-0 text-sm text-ink-soft">
+              No link? Add a book from a file — EPUB, PDF, TXT or Markdown.
+            </p>
+            <label className="shrink-0">
+              <input
+                type="file"
+                accept=".epub,.pdf,.txt,.md,.markdown"
+                className="sr-only"
+                disabled={uploader.isPending}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) uploader.mutate(file);
+                }}
+              />
+              <span className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm transition-colors hover:border-inkline">
+                {uploader.isPending && <Loader2 className="size-4 animate-spin" />}
+                {uploader.isPending ? "Reading the file…" : "Choose a file"}
+              </span>
+            </label>
+          </div>
+          {uploader.isError && (
+            <p className="mt-2 text-xs text-destructive">
+              {(uploader.error as Error).message || "That file couldn't be read."}
+            </p>
+          )}
+          {uploader.data && (
+            <Button asChild size="sm" className="mt-3">
+              <Link to="/book/$slug" params={{ slug: uploader.data.slug }}>
+                Open {uploader.data.title || "the new book"} · {uploader.data.chapters} chapters{" "}
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+        </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
             type="button"
