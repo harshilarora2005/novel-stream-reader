@@ -228,6 +228,45 @@ function Library() {
             {(importer.error as Error).message || "That link couldn't be read."}
           </p>
         )}
+
+        <div className="mt-3 rounded-xl border border-dashed border-line bg-paper-deep/40 p-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Upload aria-hidden="true" className="size-4 shrink-0 text-tint" />
+            <p className="min-w-0 text-sm text-ink-soft">
+              No link? Add a book from a file — EPUB, PDF, TXT or Markdown.
+            </p>
+            <label className="shrink-0">
+              <input
+                type="file"
+                accept=".epub,.pdf,.txt,.md,.markdown"
+                className="sr-only"
+                disabled={uploader.isPending}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) uploader.mutate(file);
+                }}
+              />
+              <span className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm transition-colors hover:border-inkline">
+                {uploader.isPending && <Loader2 className="size-4 animate-spin" />}
+                {uploader.isPending ? "Reading the file…" : "Choose a file"}
+              </span>
+            </label>
+          </div>
+          {uploader.isError && (
+            <p className="mt-2 text-xs text-destructive">
+              {(uploader.error as Error).message || "That file couldn't be read."}
+            </p>
+          )}
+          {uploader.data && (
+            <Button asChild size="sm" className="mt-3">
+              <Link to="/book/$slug" params={{ slug: uploader.data.slug }}>
+                Open {uploader.data.title || "the new book"} · {uploader.data.chapters} chapters{" "}
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+        </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
             type="button"
