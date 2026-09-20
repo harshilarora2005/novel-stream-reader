@@ -298,6 +298,57 @@ function BookDetail() {
                 <span className="text-[11px] text-ink-soft">{engine === "direct" ? "Fast and free." : "For sites that block the normal one."}</span>
               </div>
               {addChapterMutation.isError && <p className="mt-2 text-xs text-destructive">{(addChapterMutation.error as Error).message || "That chapter couldn't be read."}</p>}
+
+              <div className="mt-3 rounded-xl border border-dashed border-line bg-paper-deep/40 p-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                  <p className="min-w-0 text-sm text-ink-soft">Or add a chapter by pasting its text.</p>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPasteOpen((open) => !open)} className="shrink-0">
+                    <FileText aria-hidden="true" />{pasteOpen ? "Hide" : "Paste text"}
+                  </Button>
+                </div>
+                {pasteOpen && (
+                  <form
+                    className="mt-3 grid gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (pasteText.trim()) typedMutation.mutate({ title: pasteTitle.trim(), text: pasteText });
+                    }}
+                  >
+                    <Input value={pasteTitle} onChange={(e) => setPasteTitle(e.target.value)} placeholder="Chapter title (optional)" className="min-w-0" />
+                    <textarea
+                      value={pasteText}
+                      onChange={(e) => setPasteText(e.target.value)}
+                      rows={7}
+                      placeholder="Paste the chapter text here — blank lines become paragraphs."
+                      className="min-w-0 rounded-lg border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-inkline"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button disabled={!pasteText.trim() || typedMutation.isPending} size="sm">
+                        {typedMutation.isPending ? <Loader2 className="animate-spin" /> : <Plus />}Save chapter
+                      </Button>
+                      <label className="shrink-0">
+                        <input
+                          type="file"
+                          accept=".txt,.md,.markdown"
+                          className="sr-only"
+                          onChange={async (event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (!file) return;
+                            setPasteText(await file.text());
+                            if (!pasteTitle.trim()) setPasteTitle(file.name.replace(/\.(txt|md|markdown)$/i, ""));
+                          }}
+                        />
+                        <span className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-xs transition-colors hover:border-inkline">
+                          <Upload aria-hidden="true" className="size-3.5" />Load a text file
+                        </span>
+                      </label>
+                      <span className="text-[11px] text-ink-soft">{pasteText.trim() ? `${pasteText.trim().split(/\s+/).length} words` : "No text yet"}</span>
+                    </div>
+                    {typedMutation.isError && <p className="text-xs text-destructive">{(typedMutation.error as Error).message}</p>}
+                  </form>
+                )}
+              </div>
               {book.next_url && <Button variant="outline" onClick={() => moreMutation.mutate()} disabled={moreMutation.isPending} className="mt-2 w-full">{moreMutation.isPending && <Loader2 className="animate-spin" />}{moreMutation.isPending ? "Following next chapters…" : "Fetch newer chapters"}</Button>}
               <FetchLog lines={liveLog} title="Fetch log" />
               {reextractMutation.isError && <p className="mt-2 text-xs text-destructive">{(reextractMutation.error as Error).message}</p>}
