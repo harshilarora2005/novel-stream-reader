@@ -59,6 +59,7 @@ function Library() {
   const [engine, setEngine] = useState<"direct" | "dynamic">("direct");
   const fetchBooks = useServerFn(listBooks);
   const previewSource = useServerFn(previewSourceUrl);
+  const uploadBook = useServerFn(importBookFile);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
