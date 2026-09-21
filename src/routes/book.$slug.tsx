@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   Circle,
   Download,
+  FileText,
   GripVertical,
   Loader2,
   Plus,
+  Upload,
   RefreshCw,
   RotateCcw,
   Save,
@@ -27,6 +29,7 @@ import {
   getBookForExport,
   moveChapter,
 } from "@/lib/books.functions";
+import { addTypedChapter } from "@/lib/uploads.functions";
 import { runResumableMore, runStreamed } from "@/lib/stream-fetch";
 import type { FetchLogLine } from "@/lib/fetch-log";
 import { exportEpub, exportMarkdown, exportPdf, exportText } from "@/lib/export";
@@ -77,6 +80,9 @@ function BookDetail() {
   const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
   const [draft, setDraft] = useState<DetailsDraft | null>(null);
   const [savedDraft, setSavedDraft] = useState<DetailsDraft | null>(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteTitle, setPasteTitle] = useState("");
+  const [pasteText, setPasteText] = useState("");
 
 
   const fetchBook = useServerFn(getBook);
@@ -86,6 +92,7 @@ function BookDetail() {
   const dropBook = useServerFn(deleteBook);
   const fetchExport = useServerFn(getBookForExport);
   const shiftChapter = useServerFn(moveChapter);
+  const saveTyped = useServerFn(addTypedChapter);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -183,6 +190,15 @@ function BookDetail() {
       );
     },
     onSuccess: refresh,
+  });
+  const typedMutation = useMutation({
+    mutationFn: (v: { title: string; text: string }) =>
+      saveTyped({ data: v.title ? { slug, title: v.title, text: v.text } : { slug, text: v.text } }),
+    onSuccess: async () => {
+      setPasteTitle("");
+      setPasteText("");
+      await refresh();
+    },
   });
   const moveMutation = useMutation({
     mutationFn: (v: { id: string; target: number }) => shiftChapter({ data: v }),
