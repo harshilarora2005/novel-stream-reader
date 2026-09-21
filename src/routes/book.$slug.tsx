@@ -95,6 +95,7 @@ function BookDetail() {
   const fetchExport = useServerFn(getBookForExport);
   const shiftChapter = useServerFn(moveChapter);
   const saveTyped = useServerFn(addTypedChapter);
+  const fixNumbering = useServerFn(renumberChapters);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
