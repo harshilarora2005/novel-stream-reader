@@ -193,7 +193,7 @@ function BookDetail() {
   });
   const typedMutation = useMutation({
     mutationFn: (v: { title: string; text: string }) =>
-      saveTyped({ data: { slug, title: v.title || undefined, text: v.text } }),
+      saveTyped({ data: v.title ? { slug, title: v.title, text: v.text } : { slug, text: v.text } }),
     onSuccess: async () => {
       setPasteTitle("");
       setPasteText("");
