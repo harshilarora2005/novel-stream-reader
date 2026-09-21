@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowDownUp,
   ArrowLeft,
   BookOpen,
   Check,
@@ -28,6 +29,7 @@ import {
   deleteBook,
   getBookForExport,
   moveChapter,
+  renumberChapters,
 } from "@/lib/books.functions";
 import { addTypedChapter } from "@/lib/uploads.functions";
 import { runResumableMore, runStreamed } from "@/lib/stream-fetch";
@@ -204,6 +206,10 @@ function BookDetail() {
     mutationFn: (v: { id: string; target: number }) => shiftChapter({ data: v }),
     onSuccess: refresh,
   });
+  const sortMutation = useMutation({
+    mutationFn: () => fixNumbering({ data: { slug } }),
+    onSuccess: refresh,
+  });
 
   const removeBookMutation = useMutation({
     mutationFn: () => dropBook({ data: { slug } }),
@@ -372,8 +378,14 @@ function BookDetail() {
 
               <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <label className="relative min-w-0"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chapters" className="min-w-0 pl-9" /></label>
-                <div className="grid grid-cols-3 gap-1 rounded-md border border-line p-1">{(["all", "unread", "read"] as const).map((value) => <Button key={value} type="button" size="sm" variant={filter === value ? "secondary" : "ghost"} onClick={() => setFilter(value)} className="h-7 px-2 capitalize">{value}</Button>)}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-3 gap-1 rounded-md border border-line p-1">{(["all", "unread", "read"] as const).map((value) => <Button key={value} type="button" size="sm" variant={filter === value ? "secondary" : "ghost"} onClick={() => setFilter(value)} className="h-7 px-2 capitalize">{value}</Button>)}</div>
+                  <Button type="button" size="sm" variant="outline" className="h-9" title="Renumber every chapter 1 to N in its current order" disabled={sortMutation.isPending} onClick={() => sortMutation.mutate()}>
+                    {sortMutation.isPending ? <Loader2 className="animate-spin" /> : <ArrowDownUp />}Fix numbering
+                  </Button>
+                </div>
               </div>
+              {sortMutation.isError && <p className="mt-2 text-xs text-destructive">{(sortMutation.error as Error).message}</p>}
 
               <div className="mt-4 divide-y divide-line border-y border-line">
                 {filteredChapters.map((chapter) => (
