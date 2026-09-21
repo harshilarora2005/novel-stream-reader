@@ -158,53 +158,37 @@ export const fetchMoreChapters = createServerFn({ method: "POST" })
   });
 
 
-/** Move a chapter directly to a target position, keeping the unique ordering intact. */
+/** Move a chapter directly to a target position. Renumbering happens in one database call. */
 export const moveChapter = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string; target: number }) =>
     z.object({ id: z.string(), target: z.number().int().min(1) }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { data: chapter } = await context.supabase
-      .from("chapters")
-      .select("id,book_id,n")
-      .eq("id", data.id)
+    const { data: position, error } = await context.supabase.rpc("move_chapter", {
+      p_id: data.id,
+      p_target: data.target,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true, moved: true, position: position ?? data.target };
+  });
+
+/** Repair chapter numbering: renumber every chapter 1..N in its current order. */
+export const renumberChapters = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { slug: string }) => z.object({ slug: z.string() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: book } = await context.supabase
+      .from("books")
+      .select("id")
+      .eq("slug", data.slug)
       .maybeSingle();
-    if (!chapter) throw new Error("Chapter not found.");
-
-    const { data: chapters, error: listError } = await context.supabase
-      .from("chapters")
-      .select("id,n")
-      .eq("book_id", chapter.book_id)
-      .order("n");
-    if (listError) throw new Error(listError.message);
-
-    const ordered = chapters ?? [];
-    const from = ordered.findIndex((row) => row.id === data.id);
-    const to = Math.min(data.target, ordered.length) - 1;
-    if (from < 0 || from === to) return { ok: true, moved: false };
-
-    const next = [...ordered];
-    const moving = next.splice(from, 1)[0];
-    if (!moving) return { ok: true, moved: false };
-    next.splice(to, 0, moving);
-
-    // Park every row on a unique negative slot before assigning its final position.
-    for (const [index, row] of next.entries()) {
-      const { error } = await context.supabase
-        .from("chapters")
-        .update({ n: -(index + 1) } as never)
-        .eq("id", row.id);
-      if (error) throw new Error(error.message);
-    }
-    for (const [index, row] of next.entries()) {
-      const { error } = await context.supabase
-        .from("chapters")
-        .update({ n: index + 1 } as never)
-        .eq("id", row.id);
-      if (error) throw new Error(error.message);
-    }
-    return { ok: true, moved: true, position: to + 1 };
+    if (!book) throw new Error("Book not found.");
+    const { data: count, error } = await context.supabase.rpc("renumber_chapters", {
+      p_book_id: book.id,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true, chapters: count ?? 0 };
   });
 
 export const updateBookMeta = createServerFn({ method: "POST" })
