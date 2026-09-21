@@ -195,7 +195,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      move_chapter: {
+        Args: { p_id: string; p_target: number }
+        Returns: number
+      }
+      renumber_chapters: { Args: { p_book_id: string }; Returns: number }
     }
     Enums: {
       [_ in never]: never
