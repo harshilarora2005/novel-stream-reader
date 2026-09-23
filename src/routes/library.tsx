@@ -72,6 +72,20 @@ function Library() {
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
 
+  // Instant library: show the last saved copy immediately, refresh quietly.
+  useEffect(() => {
+    if (queryClient.getQueryData(["books"])) return;
+    try {
+      const raw = localStorage.getItem("marginal:books");
+      if (raw) {
+        const { at, books } = JSON.parse(raw) as { at: number; books: BookRow[] };
+        queryClient.setQueryData(["books"], books, { updatedAt: at });
+      }
+    } catch {
+      /* ignore bad cache */
+    }
+  }, [queryClient]);
+
   const booksQuery = useQuery({
     queryKey: ["books"],
     queryFn: () => fetchBooks(),
@@ -79,6 +93,18 @@ function Library() {
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });
+
+  useEffect(() => {
+    if (!booksQuery.data || !booksQuery.dataUpdatedAt) return;
+    try {
+      localStorage.setItem(
+        "marginal:books",
+        JSON.stringify({ at: booksQuery.dataUpdatedAt, books: booksQuery.data }),
+      );
+    } catch {
+      /* storage full */
+    }
+  }, [booksQuery.data, booksQuery.dataUpdatedAt]);
 
   const previewer = useMutation({
     mutationFn: (link: string) => previewSource({ data: { url: link, engine } }),
