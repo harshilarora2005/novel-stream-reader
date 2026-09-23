@@ -8,6 +8,11 @@
 - [x] Keep images, italics and bold in the reader and exports
 - [x] Re-read a bad chapter from the book screen
 - [x] Check a link first and pick a chapter range from a contents page
+- [x] Instant library (saved copy shows immediately)
+- [ ] Offline reading (save books to device, sync progress later)
+- [ ] Faster first open (preload next chapter)
+- [ ] Reading stats
+- [ ] Novel description field
 - [ ] Reading queue
 - [ ] Bulk book actions
 - [ ] Import activity history
