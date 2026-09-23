@@ -37,7 +37,7 @@ export function SaveOffline({ bookId, numbers }: { bookId: string; numbers: numb
   }
 
   return (
-    <Button variant="outline" className="mt-2 h-10 w-full" disabled={state === "busy" || numbers.length === 0} onClick={() => void run()}>
+    <Button variant="outline" className="mt-2 h-10 w-full border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white" disabled={state === "busy" || numbers.length === 0} onClick={() => void run()}>
       {state === "busy" ? <Loader2 className="animate-spin" /> : state === "done" ? <CheckCircle2 /> : <CloudDownload />}
       {state === "busy"
         ? `Saving ${done}/${numbers.length}…`
