@@ -36,6 +36,7 @@ import { runResumableMore, runStreamed } from "@/lib/stream-fetch";
 import type { FetchLogLine } from "@/lib/fetch-log";
 import { exportEpub, exportMarkdown, exportPdf, exportText } from "@/lib/export";
 import { supabase } from "@/integrations/supabase/client";
+import { SaveOffline } from "@/components/SaveOffline";
 import { CoverPlate } from "@/components/CoverPlate";
 import { FetchLog } from "@/components/FetchLog";
 
@@ -269,6 +270,7 @@ function BookDetail() {
                   <p className="mt-2 text-left text-xs text-paper/55">Chapter {currentChapter} of {chapters.length} · {readCount} read</p>
                 </div>
                 <Button asChild className="mt-5 h-11 w-full bg-pencil text-paper hover:bg-pencil/85"><Link to="/read/$slug" params={{ slug: book.slug }}><BookOpen />Continue reading</Link></Button>
+                <SaveOffline bookId={book.id} numbers={chapters.map((c) => c.n)} />
               </div>
             </div>
           </aside>

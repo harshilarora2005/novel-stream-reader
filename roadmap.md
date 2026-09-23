@@ -9,8 +9,8 @@
 - [x] Re-read a bad chapter from the book screen
 - [x] Check a link first and pick a chapter range from a contents page
 - [x] Instant library (saved copy shows immediately)
-- [ ] Offline reading (save books to device, sync progress later)
-- [ ] Faster first open (preload next chapter)
+- [x] Offline reading (save books to device)
+- [x] Faster first open + faster auto sign-in
 - [ ] Reading stats
 - [ ] Novel description field
 - [ ] Reading queue
