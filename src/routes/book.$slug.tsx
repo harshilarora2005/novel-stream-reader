@@ -36,6 +36,7 @@ import { runResumableMore, runStreamed } from "@/lib/stream-fetch";
 import type { FetchLogLine } from "@/lib/fetch-log";
 import { exportEpub, exportMarkdown, exportPdf, exportText } from "@/lib/export";
 import { supabase } from "@/integrations/supabase/client";
+import { SaveOffline } from "@/components/SaveOffline";
 import { CoverPlate } from "@/components/CoverPlate";
 import { FetchLog } from "@/components/FetchLog";
 
