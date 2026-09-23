@@ -13,7 +13,12 @@ export async function enableOffline(queryClient: QueryClient) {
     key: "marginal-cache",
     throttleTime: 1500,
   });
-  persistQueryClient({ queryClient, persister, maxAge: 30 * 24 * 60 * 60 * 1000, buster: "v1" });
+  persistQueryClient({
+    queryClient: queryClient as unknown as Parameters<typeof persistQueryClient>[0]["queryClient"],
+    persister,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    buster: "v1",
+  });
 
   const inIframe = (() => {
     try {
