@@ -13,6 +13,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { hydrateSettings } from "../lib/settings";
 import { PrefsSync } from "../components/PrefsSync";
+import { enableOffline } from "../lib/offline";
 
 
 function NotFoundComponent() {
@@ -135,7 +136,8 @@ function RootComponent() {
 
   useEffect(() => {
     hydrateSettings();
-  }, []);
+    void enableOffline(queryClient);
+  }, [queryClient]);
 
   return (
     <QueryClientProvider client={queryClient}>

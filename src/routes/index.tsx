@@ -35,6 +35,15 @@ function AuthScreen() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Fast path: a saved sign-in on this device goes straight to the library.
+    try {
+      if (Object.keys(localStorage).some((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))) {
+        navigate({ to: "/library", replace: true });
+        return;
+      }
+    } catch {
+      /* storage blocked */
+    }
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate({ to: "/library", replace: true });
     });
