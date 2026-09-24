@@ -225,6 +225,9 @@ function Reader() {
 
   // Swipe between chapters on touch devices.
   const touchX = useRef(0);
+  const touchY = useRef(0);
+  const touchT = useRef(0);
+  const multiTouch = useRef(false);
 
   if (!ready || bookQuery.isLoading) return <div className="min-h-screen bg-paper" />;
 
@@ -246,10 +249,24 @@ function Reader() {
   return (
     <div
       className="min-h-screen bg-paper text-ink"
-      onTouchStart={(e) => (touchX.current = e.touches[0]?.clientX ?? 0)}
+      onTouchStart={(e) => {
+        touchX.current = e.touches[0]?.clientX ?? 0;
+        touchY.current = e.touches[0]?.clientY ?? 0;
+        touchT.current = Date.now();
+        multiTouch.current = e.touches.length > 1;
+      }}
+      onTouchMove={(e) => {
+        if (e.touches.length > 1) multiTouch.current = true;
+      }}
       onTouchEnd={(e) => {
+        if (multiTouch.current || tocOpen || settingsOpen) return;
         const dx = (e.changedTouches[0]?.clientX ?? 0) - touchX.current;
-        if (Math.abs(dx) < 70) return;
+        const dy = (e.changedTouches[0]?.clientY ?? 0) - touchY.current;
+        // Only a quick, clearly sideways swipe turns the chapter — scrolling,
+        // zooming or selecting text must never do it.
+        if (Math.abs(dx) < 110 || Math.abs(dx) < Math.abs(dy) * 2.5) return;
+        if (Date.now() - touchT.current > 600) return;
+        if (window.getSelection()?.toString()) return;
         if (dx < 0 && index < chapters.length - 1) go(index + 1);
         if (dx > 0 && index > 0) go(index - 1);
       }}
