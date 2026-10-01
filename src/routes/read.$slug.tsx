@@ -242,16 +242,7 @@ function Reader() {
   const progress = chapters.length ? ((index + 1) / chapters.length) * 100 : 0;
 
   return (
-    <div
-      className="min-h-screen bg-paper text-ink"
-      onTouchStart={(e) => (touchX.current = e.touches[0]?.clientX ?? 0)}
-      onTouchEnd={(e) => {
-        const dx = (e.changedTouches[0]?.clientX ?? 0) - touchX.current;
-        if (Math.abs(dx) < 70) return;
-        if (dx < 0 && index < chapters.length - 1) go(index + 1);
-        if (dx > 0 && index > 0) go(index - 1);
-      }}
-    >
+    <div className="min-h-screen bg-paper text-ink">
       <header
         className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
