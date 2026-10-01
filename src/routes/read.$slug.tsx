@@ -145,6 +145,97 @@ function Reader() {
   // Prefer the saved formatting (italics, images) when the extractor kept it.
   const richHtml = chapterQuery.data?.content_html?.trim() || null;
 
+  // Highlights saved in this book, filtered to the open chapter.
+  const hlQuery = useQuery({
+    queryKey: ["book-highlights", book?.id],
+    queryFn: () => fetchBookHls({ data: { bookId: book!.id } }),
+    enabled: Boolean(book),
+    staleTime: 60 * 1000,
+  });
+  const chHls = useMemo(
+    () => (hlQuery.data ?? []).filter((h) => h.chapter_n === current?.n),
+    [hlQuery.data, current?.n],
+  );
+
+  // Wrap every occurrence of a saved highlight in the plain-text paragraphs.
+  const renderPara = (p: string): React.ReactNode => {
+    if (chHls.length === 0) return p;
+    let nodes: Array<string | { hl: string; t: string }> = [p];
+    for (const h of chHls) {
+      nodes = nodes.flatMap((node) => {
+        if (typeof node !== "string" || !node.includes(h.text)) return [node];
+        const parts = node.split(h.text);
+        const out: Array<string | { hl: string; t: string }> = [];
+        parts.forEach((part, i) => {
+          out.push(part);
+          if (i < parts.length - 1) out.push({ hl: h.id, t: h.text });
+        });
+        return out;
+      });
+    }
+    if (nodes.length === 1 && typeof nodes[0] === "string") return p;
+    return nodes.map((node, i) =>
+      typeof node === "string" ? (
+        node
+      ) : (
+        <mark key={i} data-hl={node.hl} className="bg-pencil-soft text-inherit">
+          {node.t}
+        </mark>
+      ),
+    );
+  };
+
+  // Wrap highlights that live inside the rich (kept formatting) HTML too.
+  const markedHtml = useMemo(() => {
+    if (!richHtml || chHls.length === 0) return richHtml;
+    let html = richHtml;
+    for (const h of chHls) {
+      if (html.includes(h.text)) {
+        html = html.split(h.text).join(`<mark data-hl="${h.id}">${h.text}</mark>`);
+      }
+    }
+    return html;
+  }, [richHtml, chHls]);
+
+  function captureSelection() {
+    const s = window.getSelection();
+    const text = s?.toString().trim() ?? "";
+    if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount) {
+      setSel(null);
+      return;
+    }
+    const rect = s.getRangeAt(0).getBoundingClientRect();
+    setSel({ x: rect.left + rect.width / 2, y: rect.top, text });
+  }
+
+  async function keep() {
+    if (!sel || !book || !current) return;
+    const { text } = sel;
+    setSel(null);
+    window.getSelection()?.removeAllRanges();
+    try {
+      await saveHl({
+        data: {
+          bookId: book.id,
+          chapterId: current.id,
+          chapterN: current.n,
+          chapterTitle: current.title,
+          text,
+        },
+      });
+      await qc.invalidateQueries({ queryKey: ["book-highlights", book.id] });
+    } catch {
+      // Saving a highlight should never interrupt reading.
+    }
+  }
+
+  function onMarkClick(e: MouseEvent) {
+    const mark = (e.target as HTMLElement).closest("mark[data-hl]");
+    if (!mark) return;
+    setRemoving({ id: mark.getAttribute("data-hl")!, x: e.clientX, y: e.clientY });
+  }
+
+
 
   // Restore the exact place in the page when reopening the last-read chapter.
   const restored = useRef(false);
