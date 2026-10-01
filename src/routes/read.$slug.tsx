@@ -321,6 +321,8 @@ function Reader() {
   function go(next: number) {
     window.speechSynthesis?.cancel();
     setSpeaking(false);
+    setSel(null);
+    setRemoving(null);
     setIndex(next);
     window.scrollTo({ top: 0 });
   }
@@ -452,7 +454,11 @@ function Reader() {
             {chapterQuery.isLoading ? (
               <p className="text-center font-mono text-[11px] text-ink-soft">Opening chapter…</p>
             ) : richHtml ? (
-              <div className="chapter-html" dangerouslySetInnerHTML={{ __html: richHtml }} />
+              <div
+                className="chapter-html"
+                onClick={onMarkClick}
+                dangerouslySetInnerHTML={{ __html: markedHtml ?? "" }}
+              />
             ) : paragraphs.length === 0 ? (
               <p className="text-center font-mono text-[11px] text-destructive">
                 This chapter came back empty — the source page may have blocked the reader.
@@ -460,7 +466,7 @@ function Reader() {
             ) : (
               paragraphs.map((p, i) => (
                 <p key={i} className="mb-6 text-pretty">
-                  {p}
+                  {renderPara(p)}
                 </p>
               ))
             )}
