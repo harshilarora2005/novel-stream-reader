@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -15,6 +15,7 @@ import {
   X,
   CheckCircle2,
   Circle,
+  Highlighter,
 } from "lucide-react";
 import {
   getBook,
@@ -23,11 +24,19 @@ import {
   updateBookMeta,
   updateChapterMeta,
 } from "@/lib/books.functions";
+import {
+  addHighlight,
+  deleteHighlight,
+  listBookHighlights,
+} from "@/lib/highlights.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
 
 export const Route = createFileRoute("/read/$slug")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ch: typeof search.ch === "number" ? search.ch : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Reading — Marginal" },
