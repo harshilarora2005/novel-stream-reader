@@ -100,12 +100,14 @@ function Reader() {
   const book = bookQuery.data?.book;
   const chapters = useMemo(() => bookQuery.data?.chapters ?? [], [bookQuery.data]);
 
-  // Resume where the reader left off, once.
+  // Resume where the reader left off (or the requested chapter), once.
   useEffect(() => {
     if (!book || started.current || chapters.length === 0) return;
     started.current = true;
-    const i = chapters.findIndex((c) => c.n === book.current_chapter);
+    const wanted = ch && chapters.some((c) => c.n === ch) ? ch : book.current_chapter;
+    const i = chapters.findIndex((c) => c.n === wanted);
     setIndex(i >= 0 ? i : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book, chapters]);
 
   const current = chapters[Math.min(index, chapters.length - 1)];
