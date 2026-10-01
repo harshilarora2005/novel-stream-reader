@@ -433,7 +433,11 @@ function Reader() {
       </header>
 
       {current ? (
-        <article className="mx-auto animate-fade px-5 pb-24 pt-12 sm:px-8">
+        <article
+          className="mx-auto animate-fade px-5 pb-24 pt-12 sm:px-8"
+          onMouseUp={captureSelection}
+          onTouchEnd={() => setTimeout(captureSelection, 10)}
+        >
           <p className="text-center font-mono text-[10px] uppercase tracking-[0.25em] text-ink-soft">
             Chapter {index + 1} of {chapters.length}
           </p>
@@ -580,6 +584,55 @@ function Reader() {
           ))}
         </div>
       </aside>
+
+      {/* Selection → highlight popover */}
+      {sel && (
+        <div
+          className="fixed z-50"
+          style={{ left: sel.x, top: sel.y, transform: "translate(-50%, -135%)" }}
+        >
+          <button
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={keep}
+            className="flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-lg hover:border-inkline"
+          >
+            <Highlighter className="size-3.5" /> Highlight
+          </button>
+        </div>
+      )}
+
+      {/* Tap a highlight to remove it */}
+      {removing && (
+        <div
+          className="fixed z-50"
+          style={{ left: removing.x, top: removing.y, transform: "translate(-50%, -130%)" }}
+        >
+          <div className="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 shadow-lg">
+            <button
+              onClick={async () => {
+                const id = removing.id;
+                setRemoving(null);
+                try {
+                  await dropHl({ data: { id } });
+                  if (book) await qc.invalidateQueries({ queryKey: ["book-highlights", book.id] });
+                } catch {
+                  // ignore
+                }
+              }}
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink hover:bg-paper-deep"
+            >
+              <Trash2 className="size-3.5" /> Remove highlight
+            </button>
+            <button
+              onClick={() => setRemoving(null)}
+              aria-label="Close"
+              className="rounded-md p-1 text-ink-soft hover:text-ink"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
