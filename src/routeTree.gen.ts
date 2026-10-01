@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HighlightsRouteImport } from './routes/highlights'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ApiFetchStreamRouteImport } from './routes/api/fetch-stream'
@@ -19,6 +20,11 @@ import { Route as ReadSlugRouteImport } from './routes/read.$slug'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HighlightsRoute = HighlightsRouteImport.update({
+  id: '/highlights',
+  path: '/highlights',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryRoute = LibraryRouteImport.update({
@@ -49,6 +55,7 @@ const ReadSlugRoute = ReadSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/highlights': typeof HighlightsRoute
   '/library': typeof LibraryRoute
   '/notes': typeof NotesRoute
   '/api/fetch-stream': typeof ApiFetchStreamRoute
@@ -57,6 +64,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/highlights': typeof HighlightsRoute
   '/library': typeof LibraryRoute
   '/notes': typeof NotesRoute
   '/api/fetch-stream': typeof ApiFetchStreamRoute
@@ -66,6 +74,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/highlights': typeof HighlightsRoute
   '/library': typeof LibraryRoute
   '/notes': typeof NotesRoute
   '/api/fetch-stream': typeof ApiFetchStreamRoute
@@ -76,6 +85,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/highlights'
     | '/library'
     | '/notes'
     | '/api/fetch-stream'
@@ -84,6 +94,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/highlights'
     | '/library'
     | '/notes'
     | '/api/fetch-stream'
@@ -92,6 +103,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/highlights'
     | '/library'
     | '/notes'
     | '/api/fetch-stream'
@@ -101,6 +113,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  HighlightsRoute: typeof HighlightsRoute
   LibraryRoute: typeof LibraryRoute
   NotesRoute: typeof NotesRoute
   ApiFetchStreamRoute: typeof ApiFetchStreamRoute
@@ -115,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/highlights': {
+      id: '/highlights'
+      path: '/highlights'
+      fullPath: '/highlights'
+      preLoaderRoute: typeof HighlightsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library': {
@@ -157,6 +177,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  HighlightsRoute: HighlightsRoute,
   LibraryRoute: LibraryRoute,
   NotesRoute: NotesRoute,
   ApiFetchStreamRoute: ApiFetchStreamRoute,
