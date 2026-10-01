@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -15,6 +15,7 @@ import {
   X,
   CheckCircle2,
   Circle,
+  Highlighter,
 } from "lucide-react";
 import {
   getBook,
@@ -23,11 +24,19 @@ import {
   updateBookMeta,
   updateChapterMeta,
 } from "@/lib/books.functions";
+import {
+  addHighlight,
+  deleteHighlight,
+  listBookHighlights,
+} from "@/lib/highlights.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
 
 export const Route = createFileRoute("/read/$slug")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ch: typeof search.ch === "number" ? search.ch : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Reading — Marginal" },
@@ -51,6 +60,7 @@ export const Route = createFileRoute("/read/$slug")({
 
 function Reader() {
   const { slug } = Route.useParams();
+  const { ch } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const s = useSettings();
@@ -61,6 +71,8 @@ function Reader() {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [speaking, setSpeaking] = useState(false);
+  const [sel, setSel] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const started = useRef(false);
 
   const fetchBook = useServerFn(getBook);
@@ -68,6 +80,9 @@ function Reader() {
   const dropChapter = useServerFn(deleteChapter);
   const saveMeta = useServerFn(updateBookMeta);
   const markChapter = useServerFn(updateChapterMeta);
+  const saveHl = useServerFn(addHighlight);
+  const dropHl = useServerFn(deleteHighlight);
+  const fetchBookHls = useServerFn(listBookHighlights);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -85,12 +100,14 @@ function Reader() {
   const book = bookQuery.data?.book;
   const chapters = useMemo(() => bookQuery.data?.chapters ?? [], [bookQuery.data]);
 
-  // Resume where the reader left off, once.
+  // Resume where the reader left off (or the requested chapter), once.
   useEffect(() => {
     if (!book || started.current || chapters.length === 0) return;
     started.current = true;
-    const i = chapters.findIndex((c) => c.n === book.current_chapter);
+    const wanted = ch && chapters.some((c) => c.n === ch) ? ch : book.current_chapter;
+    const i = chapters.findIndex((c) => c.n === wanted);
     setIndex(i >= 0 ? i : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book, chapters]);
 
   const current = chapters[Math.min(index, chapters.length - 1)];
@@ -127,6 +144,97 @@ function Reader() {
 
   // Prefer the saved formatting (italics, images) when the extractor kept it.
   const richHtml = chapterQuery.data?.content_html?.trim() || null;
+
+  // Highlights saved in this book, filtered to the open chapter.
+  const hlQuery = useQuery({
+    queryKey: ["book-highlights", book?.id],
+    queryFn: () => fetchBookHls({ data: { bookId: book!.id } }),
+    enabled: Boolean(book),
+    staleTime: 60 * 1000,
+  });
+  const chHls = useMemo(
+    () => (hlQuery.data ?? []).filter((h) => h.chapter_n === current?.n),
+    [hlQuery.data, current?.n],
+  );
+
+  // Wrap every occurrence of a saved highlight in the plain-text paragraphs.
+  const renderPara = (p: string): React.ReactNode => {
+    if (chHls.length === 0) return p;
+    let nodes: Array<string | { hl: string; t: string }> = [p];
+    for (const h of chHls) {
+      nodes = nodes.flatMap((node) => {
+        if (typeof node !== "string" || !node.includes(h.text)) return [node];
+        const parts = node.split(h.text);
+        const out: Array<string | { hl: string; t: string }> = [];
+        parts.forEach((part, i) => {
+          out.push(part);
+          if (i < parts.length - 1) out.push({ hl: h.id, t: h.text });
+        });
+        return out;
+      });
+    }
+    if (nodes.length === 1 && typeof nodes[0] === "string") return p;
+    return nodes.map((node, i) =>
+      typeof node === "string" ? (
+        node
+      ) : (
+        <mark key={i} data-hl={node.hl} className="bg-pencil-soft text-inherit">
+          {node.t}
+        </mark>
+      ),
+    );
+  };
+
+  // Wrap highlights that live inside the rich (kept formatting) HTML too.
+  const markedHtml = useMemo(() => {
+    if (!richHtml || chHls.length === 0) return richHtml;
+    let html = richHtml;
+    for (const h of chHls) {
+      if (html.includes(h.text)) {
+        html = html.split(h.text).join(`<mark data-hl="${h.id}">${h.text}</mark>`);
+      }
+    }
+    return html;
+  }, [richHtml, chHls]);
+
+  function captureSelection() {
+    const s = window.getSelection();
+    const text = s?.toString().trim() ?? "";
+    if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount) {
+      setSel(null);
+      return;
+    }
+    const rect = s.getRangeAt(0).getBoundingClientRect();
+    setSel({ x: rect.left + rect.width / 2, y: rect.top, text });
+  }
+
+  async function keep() {
+    if (!sel || !book || !current) return;
+    const { text } = sel;
+    setSel(null);
+    window.getSelection()?.removeAllRanges();
+    try {
+      await saveHl({
+        data: {
+          bookId: book.id,
+          chapterId: current.id,
+          chapterN: current.n,
+          chapterTitle: current.title,
+          text,
+        },
+      });
+      await qc.invalidateQueries({ queryKey: ["book-highlights", book.id] });
+    } catch {
+      // Saving a highlight should never interrupt reading.
+    }
+  }
+
+  function onMarkClick(e: MouseEvent) {
+    const mark = (e.target as HTMLElement).closest("mark[data-hl]");
+    if (!mark) return;
+    setRemoving({ id: mark.getAttribute("data-hl")!, x: e.clientX, y: e.clientY });
+  }
+
 
 
   // Restore the exact place in the page when reopening the last-read chapter.
@@ -213,6 +321,8 @@ function Reader() {
   function go(next: number) {
     window.speechSynthesis?.cancel();
     setSpeaking(false);
+    setSel(null);
+    setRemoving(null);
     setIndex(next);
     window.scrollTo({ top: 0 });
   }
@@ -323,7 +433,11 @@ function Reader() {
       </header>
 
       {current ? (
-        <article className="mx-auto animate-fade px-5 pb-24 pt-12 sm:px-8">
+        <article
+          className="mx-auto animate-fade px-5 pb-24 pt-12 sm:px-8"
+          onMouseUp={captureSelection}
+          onTouchEnd={() => setTimeout(captureSelection, 10)}
+        >
           <p className="text-center font-mono text-[10px] uppercase tracking-[0.25em] text-ink-soft">
             Chapter {index + 1} of {chapters.length}
           </p>
@@ -344,7 +458,11 @@ function Reader() {
             {chapterQuery.isLoading ? (
               <p className="text-center font-mono text-[11px] text-ink-soft">Opening chapter…</p>
             ) : richHtml ? (
-              <div className="chapter-html" dangerouslySetInnerHTML={{ __html: richHtml }} />
+              <div
+                className="chapter-html"
+                onClick={onMarkClick}
+                dangerouslySetInnerHTML={{ __html: markedHtml ?? "" }}
+              />
             ) : paragraphs.length === 0 ? (
               <p className="text-center font-mono text-[11px] text-destructive">
                 This chapter came back empty — the source page may have blocked the reader.
@@ -352,7 +470,7 @@ function Reader() {
             ) : (
               paragraphs.map((p, i) => (
                 <p key={i} className="mb-6 text-pretty">
-                  {p}
+                  {renderPara(p)}
                 </p>
               ))
             )}
@@ -466,6 +584,55 @@ function Reader() {
           ))}
         </div>
       </aside>
+
+      {/* Selection → highlight popover */}
+      {sel && (
+        <div
+          className="fixed z-50"
+          style={{ left: sel.x, top: sel.y, transform: "translate(-50%, -135%)" }}
+        >
+          <button
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={keep}
+            className="flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-lg hover:border-inkline"
+          >
+            <Highlighter className="size-3.5" /> Highlight
+          </button>
+        </div>
+      )}
+
+      {/* Tap a highlight to remove it */}
+      {removing && (
+        <div
+          className="fixed z-50"
+          style={{ left: removing.x, top: removing.y, transform: "translate(-50%, -130%)" }}
+        >
+          <div className="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 shadow-lg">
+            <button
+              onClick={async () => {
+                const id = removing.id;
+                setRemoving(null);
+                try {
+                  await dropHl({ data: { id } });
+                  if (book) await qc.invalidateQueries({ queryKey: ["book-highlights", book.id] });
+                } catch {
+                  // ignore
+                }
+              }}
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink hover:bg-paper-deep"
+            >
+              <Trash2 className="size-3.5" /> Remove highlight
+            </button>
+            <button
+              onClick={() => setRemoving(null)}
+              aria-label="Close"
+              className="rounded-md p-1 text-ink-soft hover:text-ink"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
