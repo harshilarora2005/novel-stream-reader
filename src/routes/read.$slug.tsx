@@ -223,8 +223,6 @@ function Reader() {
     return chapters.filter((c) => c.title.toLowerCase().includes(q)).slice(0, 30);
   }, [query, chapters]);
 
-  // Swipe between chapters on touch devices.
-  const touchX = useRef(0);
 
   if (!ready || bookQuery.isLoading) return <div className="min-h-screen bg-paper" />;
 
