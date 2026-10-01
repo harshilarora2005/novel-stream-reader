@@ -142,6 +142,57 @@ export type Database = {
           },
         ]
       }
+      highlights: {
+        Row: {
+          book_id: string
+          chapter_id: string
+          chapter_n: number
+          chapter_title: string
+          created_at: string
+          id: string
+          note: string
+          text: string
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          chapter_id: string
+          chapter_n: number
+          chapter_title?: string
+          created_at?: string
+          id?: string
+          note?: string
+          text: string
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          chapter_id?: string
+          chapter_n?: number
+          chapter_title?: string
+          created_at?: string
+          id?: string
+          note?: string
+          text?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "highlights_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "books"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "highlights_chapter_id_fkey"
+            columns: ["chapter_id"]
+            isOneToOne: false
+            referencedRelation: "chapters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notes: {
         Row: {
           body: string
