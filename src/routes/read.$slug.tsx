@@ -60,6 +60,7 @@ export const Route = createFileRoute("/read/$slug")({
 
 function Reader() {
   const { slug } = Route.useParams();
+  const { ch } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const s = useSettings();
@@ -70,6 +71,8 @@ function Reader() {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [speaking, setSpeaking] = useState(false);
+  const [sel, setSel] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const started = useRef(false);
 
   const fetchBook = useServerFn(getBook);
@@ -77,6 +80,9 @@ function Reader() {
   const dropChapter = useServerFn(deleteChapter);
   const saveMeta = useServerFn(updateBookMeta);
   const markChapter = useServerFn(updateChapterMeta);
+  const saveHl = useServerFn(addHighlight);
+  const dropHl = useServerFn(deleteHighlight);
+  const fetchBookHls = useServerFn(listBookHighlights);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
