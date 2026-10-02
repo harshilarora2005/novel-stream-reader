@@ -34,8 +34,8 @@ import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
 
 export const Route = createFileRoute("/read/$slug")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    ch: typeof search.ch === "number" ? search.ch : undefined,
+  validateSearch: (search: Record<string, unknown>): { ch?: number } => ({
+    ch: typeof search["ch"] === "number" ? (search["ch"] as number) : undefined,
   }),
   head: () => ({
     meta: [
