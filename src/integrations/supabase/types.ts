@@ -250,6 +250,10 @@ export type Database = {
         Args: { p_id: string; p_target: number }
         Returns: number
       }
+      rename_chapters_by_number: {
+        Args: { p_book_id: string }
+        Returns: number
+      }
       renumber_chapters: { Args: { p_book_id: string }; Returns: number }
     }
     Enums: {
