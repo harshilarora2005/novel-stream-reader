@@ -74,11 +74,18 @@ export const getBook = createServerFn({ method: "GET" })
       .eq("slug", data.slug)
       .maybeSingle();
     if (!book) return null;
-    const { data: chapters } = await context.supabase
-      .from("chapters")
-      .select("id,n,title,words,url,flagged,read")
-      .eq("book_id", book.id)
-      .order("n");
+    const chapters: unknown[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error } = await context.supabase
+        .from("chapters")
+        .select("id,n,title,words,url,flagged,read")
+        .eq("book_id", book.id)
+        .order("n")
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      chapters.push(...(page ?? []));
+      if (!page || page.length < 1000) break;
+    }
     return {
       book: book as unknown as BookRow,
       chapters: (chapters ?? []) as unknown as ChapterRow[],
@@ -266,12 +273,19 @@ export const getBookForExport = createServerFn({ method: "GET" })
       .eq("slug", data.slug)
       .maybeSingle();
     if (!book) throw new Error("Book not found.");
-    const { data: chapters } = await context.supabase
-      .from("chapters")
-      .select("n,title,content,content_html")
-      .eq("book_id", book.id)
-      .order("n");
-    return { book, chapters: chapters ?? [] };
+    const chapters: { n: number; title: string; content: string; content_html: string | null }[] = [];
+    for (let from = 0; ; from += 200) {
+      const { data: page, error } = await context.supabase
+        .from("chapters")
+        .select("n,title,content,content_html")
+        .eq("book_id", book.id)
+        .order("n")
+        .range(from, from + 199);
+      if (error) throw new Error(error.message);
+      chapters.push(...(page ?? []));
+      if (!page || page.length < 200) break;
+    }
+    return { book, chapters };
   });
 
 export const getPrefs = createServerFn({ method: "GET" })
@@ -311,3 +325,33 @@ export const reextractChapter = createServerFn({ method: "POST" })
     return { ...result, log: log.lines };
   });
 
+
+/** Rename every chapter to "Chapter N" using its current position. */
+export const renameChaptersByNumber = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { slug: string }) => z.object({ slug: z.string() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: book } = await context.supabase.from("books").select("id").eq("slug", data.slug).maybeSingle();
+    if (!book) throw new Error("Book not found.");
+    const { data: count, error } = await context.supabase.rpc("rename_chapters_by_number", { p_book_id: book.id });
+    if (error) throw new Error(error.message);
+    return { ok: true, renamed: count ?? 0 };
+  });
+
+/** Delete many chapters at once, then close the gaps in numbering. */
+export const deleteChapters = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { slug: string; ids: string[] }) =>
+    z.object({ slug: z.string(), ids: z.array(z.string()).min(1).max(10000) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    for (let i = 0; i < data.ids.length; i += 200) {
+      const chunk = data.ids.slice(i, i + 200);
+      await context.supabase.from("highlights").delete().in("chapter_id", chunk);
+      const { error } = await context.supabase.from("chapters").delete().in("id", chunk);
+      if (error) throw new Error(error.message);
+    }
+    const { data: book } = await context.supabase.from("books").select("id").eq("slug", data.slug).maybeSingle();
+    if (book) await context.supabase.rpc("renumber_chapters", { p_book_id: book.id });
+    return { ok: true, deleted: data.ids.length };
+  });
