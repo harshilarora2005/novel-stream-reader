@@ -32,6 +32,9 @@ import {
   renumberChapters,
   renameChaptersByNumber,
   deleteChapters,
+  updateChaptersRead,
+  type BookRow,
+  type ChapterRow as ChapterData,
 } from "@/lib/books.functions";
 import { addTypedChapter } from "@/lib/uploads.functions";
 import { runResumableMore, runStreamed } from "@/lib/stream-fetch";
@@ -89,8 +92,10 @@ function BookDetail() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const [confirmBulk, setConfirmBulk] = useState(false);
+  const [confirmMaintenance, setConfirmMaintenance] = useState<"renumber" | "rename" | null>(null);
   const renameAll = useServerFn(renameChaptersByNumber);
   const dropMany = useServerFn(deleteChapters);
+  const markMany = useServerFn(updateChaptersRead);
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteText, setPasteText] = useState("");
 
@@ -136,6 +141,12 @@ function BookDetail() {
     setSavedDraft(next);
   }, [q.dataUpdatedAt, slug]);
 
+  const refreshAll = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["book", slug] }),
+      qc.invalidateQueries({ queryKey: ["books"] }),
+    ]);
+  };
   const refresh = () => qc.invalidateQueries({ queryKey: ["book", slug] });
   const detailsChanged = JSON.stringify(draft) !== JSON.stringify(savedDraft);
 
@@ -165,11 +176,26 @@ function BookDetail() {
 
   const chapterMutation = useMutation({
     mutationFn: (v: { id: string; title?: string; read?: boolean }) => saveChapter({ data: v }),
-    onSuccess: refresh,
+    onMutate: async (change) => {
+      if (change.read === undefined) return;
+      await qc.cancelQueries({ queryKey: ["book", slug] });
+      const previous = qc.getQueryData<{ book: BookRow; chapters: ChapterData[] }>(["book", slug]);
+      qc.setQueryData<{ book: BookRow; chapters: ChapterData[] }>(["book", slug], (current) => {
+        if (!current) return current;
+        const nextChapters = current.chapters.map((chapter) => chapter.id === change.id ? { ...chapter, read: change.read as boolean } : chapter);
+        const readCount = nextChapters.filter((chapter) => chapter.read).length;
+        return { ...current, book: { ...current.book, progress: nextChapters.length ? Math.round((readCount / nextChapters.length) * 100) : 0 }, chapters: nextChapters };
+      });
+      return { previous };
+    },
+    onError: (_error, change, context) => {
+      if (change.read !== undefined && context?.previous) qc.setQueryData(["book", slug], context.previous);
+    },
+    onSettled: async () => { await refreshAll(); },
   });
   const removeChapterMutation = useMutation({
     mutationFn: (id: string) => dropChapter({ data: { id } }),
-    onSuccess: refresh,
+    onSuccess: refreshAll,
   });
   const addChapterMutation = useMutation({
     mutationFn: (url: string) => {
@@ -179,7 +205,7 @@ function BookDetail() {
         (line) => setLiveLog((lines) => [...lines, line]),
       );
     },
-    onSuccess: async () => { setChapterUrl(""); await refresh(); },
+    onSuccess: async () => { setChapterUrl(""); await refreshAll(); },
   });
   const moreMutation = useMutation({
     mutationFn: () => {
@@ -190,7 +216,7 @@ function BookDetail() {
         engine,
       );
     },
-    onSuccess: refresh,
+    onSuccess: refreshAll,
   });
   const reextractMutation = useMutation({
     mutationFn: (id: string) => {
@@ -208,7 +234,7 @@ function BookDetail() {
     onSuccess: async () => {
       setPasteTitle("");
       setPasteText("");
-      await refresh();
+      await refreshAll();
     },
   });
   const moveMutation = useMutation({
@@ -217,16 +243,33 @@ function BookDetail() {
   });
   const sortMutation = useMutation({
     mutationFn: () => fixNumbering({ data: { slug } }),
-    onSuccess: refresh,
+    onSuccess: async () => { setConfirmMaintenance(null); await refreshAll(); },
   });
 
   const renameMutation = useMutation({
     mutationFn: () => renameAll({ data: { slug } }),
-    onSuccess: refresh,
+    onSuccess: async () => { setConfirmMaintenance(null); await refreshAll(); },
   });
   const bulkDeleteMutation = useMutation({
     mutationFn: (ids: string[]) => dropMany({ data: { slug, ids } }),
-    onSuccess: async () => { setSelected(new Set()); setConfirmBulk(false); await refresh(); },
+    onSuccess: async () => { setSelected(new Set()); setConfirmBulk(false); await refreshAll(); },
+  });
+  const bulkReadMutation = useMutation({
+    mutationFn: (value: boolean) => markMany({ data: { slug, ids: [...selected], read: value } }),
+    onMutate: async (value) => {
+      await qc.cancelQueries({ queryKey: ["book", slug] });
+      const previous = qc.getQueryData<{ book: BookRow; chapters: ChapterData[] }>(["book", slug]);
+      qc.setQueryData<{ book: BookRow; chapters: ChapterData[] }>(["book", slug], (current) => {
+        if (!current) return current;
+        const nextChapters = current.chapters.map((chapter) => selected.has(chapter.id) ? { ...chapter, read: value } : chapter);
+        const nextReadCount = nextChapters.filter((chapter) => chapter.read).length;
+        return { ...current, book: { ...current.book, progress: nextChapters.length ? Math.round((nextReadCount / nextChapters.length) * 100) : 0 }, chapters: nextChapters };
+      });
+      return { previous };
+    },
+    onError: (_error, _value, context) => { if (context?.previous) qc.setQueryData(["book", slug], context.previous); },
+    onSuccess: () => setSelected(new Set()),
+    onSettled: async () => { await refreshAll(); },
   });
 
   const removeBookMutation = useMutation({
@@ -414,34 +457,55 @@ function BookDetail() {
                 <label className="relative min-w-0"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" /><Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search chapters" className="min-w-0 pl-9" /></label>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="grid grid-cols-3 gap-1 rounded-md border border-line p-1">{(["all", "unread", "read"] as const).map((value) => <Button key={value} type="button" size="sm" variant={filter === value ? "secondary" : "ghost"} onClick={() => { setFilter(value); setPage(1); }} className="h-7 px-2 capitalize">{value}</Button>)}</div>
-                  <Button type="button" size="sm" variant="outline" className="h-9" title="Renumber every chapter 1 to N in its current order" disabled={sortMutation.isPending} onClick={() => sortMutation.mutate()}>
+                  <Button type="button" size="sm" variant="outline" className="h-9" title="Renumber every chapter 1 to N in its current order" disabled={sortMutation.isPending} onClick={() => setConfirmMaintenance(confirmMaintenance === "renumber" ? null : "renumber")}>
                     {sortMutation.isPending ? <Loader2 className="animate-spin" /> : <ArrowDownUp />}Fix numbering
                   </Button>
-                  <Button type="button" size="sm" variant="outline" className="h-9" title='Rename every chapter to "Chapter N"' disabled={renameMutation.isPending} onClick={() => { if (window.confirm(`Rename all ${chapters.length} chapters to "Chapter 1", "Chapter 2"…?`)) renameMutation.mutate(); }}>
+                  <Button type="button" size="sm" variant="outline" className="h-9" title='Rename every chapter to "Chapter N"' disabled={renameMutation.isPending} onClick={() => setConfirmMaintenance(confirmMaintenance === "rename" ? null : "rename")}>
                     {renameMutation.isPending ? <Loader2 className="animate-spin" /> : <FileText />}Rename by number
                   </Button>
                 </div>
               </div>
               {sortMutation.isError && <p className="mt-2 text-xs text-destructive">{(sortMutation.error as Error).message}</p>}
               {renameMutation.isError && <p className="mt-2 text-xs text-destructive">{(renameMutation.error as Error).message}</p>}
+              {confirmMaintenance && (
+                <div className="mt-3 grid gap-3 rounded-md border border-line bg-paper-deep/60 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{confirmMaintenance === "renumber" ? "Fix chapter numbering?" : `Rename all ${chapters.length} chapters?`}</p>
+                    <p className="mt-1 text-xs text-ink-soft">{confirmMaintenance === "renumber" ? "This restores the current order to 1 through the final chapter." : 'Titles will become “Chapter 1”, “Chapter 2”, and so on.'}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmMaintenance(null)}>Cancel</Button>
+                    <Button type="button" size="sm" disabled={sortMutation.isPending || renameMutation.isPending} onClick={() => confirmMaintenance === "renumber" ? sortMutation.mutate() : renameMutation.mutate()}>
+                      {(sortMutation.isPending || renameMutation.isPending) && <Loader2 className="animate-spin" />}Confirm
+                    </Button>
+                  </div>
+                </div>
+              )}
 
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-                <label className="flex items-center gap-2"><input type="checkbox" checked={allPageSelected} onChange={togglePage} className="size-4 accent-current" />Select page</label>
+              <div className={`mt-4 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs ${selected.size > 0 ? "sticky top-2 z-20 border-inkline bg-paper shadow-md" : "border-line bg-paper-deep/40 text-ink-soft"}`}>
+                <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={allPageSelected} onChange={togglePage} className="size-4 accent-current" />Select page</label>
                 {selected.size > 0 && <>
-                  <span>{selected.size} selected</span>
+                  <span className="font-semibold text-ink">{selected.size} selected</span>
                   <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => setSelected(new Set(filteredChapters.map((c) => c.id)))}>Select all {filteredChapters.length}</Button>
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2" disabled={bulkReadMutation.isPending} onClick={() => bulkReadMutation.mutate(true)}><CheckCircle2 />Mark read</Button>
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2" disabled={bulkReadMutation.isPending} onClick={() => bulkReadMutation.mutate(false)}><Circle />Mark unread</Button>
                   <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setSelected(new Set()); setConfirmBulk(false); }}>Clear</Button>
-                  {confirmBulk
-                    ? <><Button type="button" size="sm" variant="destructive" className="h-7 px-2" disabled={bulkDeleteMutation.isPending} onClick={() => bulkDeleteMutation.mutate([...selected])}>{bulkDeleteMutation.isPending && <Loader2 className="animate-spin" />}Delete {selected.size}</Button><Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => setConfirmBulk(false)}>Cancel</Button></>
-                    : <Button type="button" size="sm" variant="outline" className="h-7 px-2 hover:text-destructive" onClick={() => setConfirmBulk(true)}><Trash2 />Delete selected</Button>}
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 hover:text-destructive" onClick={() => setConfirmBulk(true)}><Trash2 />Delete selected</Button>
                 </>}
               </div>
               {bulkDeleteMutation.isError && <p className="mt-2 text-xs text-destructive">{(bulkDeleteMutation.error as Error).message}</p>}
+              {bulkReadMutation.isError && <p className="mt-2 text-xs text-destructive">{(bulkReadMutation.error as Error).message}</p>}
+              {confirmBulk && (
+                <div className="mt-3 grid gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div><p className="text-sm font-semibold">Delete {selected.size} selected chapters?</p><p className="mt-1 text-xs text-ink-soft">Their saved highlights will also be removed. This cannot be undone.</p></div>
+                  <div className="flex gap-2"><Button type="button" size="sm" variant="ghost" onClick={() => setConfirmBulk(false)}>Cancel</Button><Button type="button" size="sm" variant="destructive" disabled={bulkDeleteMutation.isPending} onClick={() => bulkDeleteMutation.mutate([...selected])}>{bulkDeleteMutation.isPending && <Loader2 className="animate-spin" />}Delete chapters</Button></div>
+                </div>
+              )}
               {pager}
 
               <div className="mt-2 divide-y divide-line border-y border-line">
                 {pageChapters.map((chapter) => (
-                  <ChapterRow key={chapter.id + chapter.title} selected={selected.has(chapter.id)} onSelect={() => toggleSelect(chapter.id)} chapter={chapter} total={chapters.length} busy={moveMutation.isPending || chapterMutation.isPending} confirm={confirm} onConfirm={setConfirm} onSaveTitle={(title) => chapterMutation.mutate({ id: chapter.id, title })} onToggle={() => chapterMutation.mutate({ id: chapter.id, read: !chapter.read })} onMove={(target) => moveMutation.mutate({ id: chapter.id, target })} onReextract={() => reextractMutation.mutate(chapter.id)} reextracting={reextractMutation.isPending && reextractMutation.variables === chapter.id} onRemove={() => { removeChapterMutation.mutate(chapter.id); setConfirm(null); }} />
+                  <ChapterRow key={chapter.id + chapter.title} selected={selected.has(chapter.id)} onSelect={() => toggleSelect(chapter.id)} chapter={chapter} total={chapters.length} busy={moveMutation.isPending} confirm={confirm} onConfirm={setConfirm} onSaveTitle={(title) => chapterMutation.mutate({ id: chapter.id, title })} onToggle={() => chapterMutation.mutate({ id: chapter.id, read: !chapter.read })} onMove={(target) => moveMutation.mutate({ id: chapter.id, target })} onReextract={() => reextractMutation.mutate(chapter.id)} reextracting={reextractMutation.isPending && reextractMutation.variables === chapter.id} onRemove={() => { removeChapterMutation.mutate(chapter.id); setConfirm(null); }} />
                 ))}
                 {filteredChapters.length === 0 && <p className="py-10 text-center text-sm text-ink-soft">No chapters match this view.</p>}
               </div>
@@ -476,7 +540,7 @@ function ChapterRow({ selected, onSelect, chapter, total, busy, confirm, onConfi
   const [position, setPosition] = useState(String(chapter.n));
   useEffect(() => setPosition(String(chapter.n)), [chapter.n]);
   return (
-    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-3 sm:gap-3">
+    <div role="button" tabIndex={0} aria-pressed={selected} onClick={(event) => { if ((event.target as HTMLElement).closest("button,input,label")) return; onSelect(); }} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); onSelect(); } }} className={`grid min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2 py-3 transition-colors sm:gap-3 ${selected ? "bg-pencil-soft/45" : "hover:bg-paper-deep/60"}`}>
       <label className="flex shrink-0 cursor-pointer items-center gap-2"><input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select ${chapter.title}`} className="size-4 accent-current" /><span className="grid size-8 place-items-center rounded-full bg-paper-deep font-mono text-[10px] text-ink-soft">{chapter.n}</span></label>
       <div className="min-w-0">
         <input defaultValue={chapter.title} onBlur={(e) => { if (e.target.value !== chapter.title) onSaveTitle(e.target.value); }} className="block w-full min-w-0 truncate border-b border-transparent bg-transparent text-sm font-semibold outline-none focus:border-inkline" />

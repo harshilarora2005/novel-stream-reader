@@ -266,13 +266,11 @@ function Reader() {
   useEffect(() => {
     if (!book || !current) return;
     const push = () => {
-      const pct = chapters.length ? Math.round(((index + 1) / chapters.length) * 100) : 0;
       void saveMeta({
         data: {
           slug,
           patch: {
             current_chapter: current.n,
-            progress: pct,
             scroll_pos: scrollFrac.current,
             last_read_at: new Date().toISOString(),
           },
@@ -281,7 +279,10 @@ function Reader() {
     };
     const t = setTimeout(() => {
       void markChapter({ data: { id: current.id, read: true } })
-        .then(() => qc.invalidateQueries({ queryKey: ["book", slug] }))
+        .then(() => Promise.all([
+          qc.invalidateQueries({ queryKey: ["book", slug] }),
+          qc.invalidateQueries({ queryKey: ["books"] }),
+        ]))
         .catch(() => {});
       push();
     }, 1200);

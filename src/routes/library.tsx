@@ -415,7 +415,7 @@ function Library() {
                     <Link to="/book/$slug" params={{ slug: inProgress[0].slug }} className="block">
                       <h3 className="line-clamp-2 font-display text-xl leading-tight transition-colors hover:text-tint">{inProgress[0].title}</h3>
                     </Link>
-                    <p className="mt-1 truncate text-xs text-ink-soft">{inProgress[0].author || "Unknown author"}</p>
+                      <p className="mt-1 truncate text-xs text-ink-soft">{inProgress[0].author || "Unknown author"} · {inProgress[0].chapter_count ?? 0} chapters</p>
                     <div className="mt-4 h-1 overflow-hidden rounded-full bg-ink/10">
                       <div className="h-full rounded-full bg-pencil transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${safeProgress(inProgress[0].progress)}%` }} />
                     </div>
@@ -441,7 +441,7 @@ function Library() {
                 )}
                 <div className="min-w-0">
                   <h3 className="truncate font-display text-base">{inProgress[1].title}</h3>
-                  <p className="truncate text-xs text-ink-soft">{inProgress[1].author || "Unknown author"}</p>
+                   <p className="truncate text-xs text-ink-soft">{inProgress[1].author || "Unknown author"} · {inProgress[1].chapter_count ?? 0} chapters</p>
                   <div className="mt-2 h-0.5 overflow-hidden rounded-full bg-ink/10">
                     <div className="h-full bg-pencil" style={{ width: `${safeProgress(inProgress[1].progress)}%` }} />
                   </div>
@@ -528,7 +528,7 @@ function Library() {
                     <p className="text-pretty font-display text-lg leading-tight sm:text-base">{b.title}</p>
                     <p className="mt-1 truncate text-xs text-ink-soft">
                       {b.volume ? `${b.volume} · ` : ""}
-                      {b.series ?? b.author}
+                      {b.series ?? b.author} · {b.chapter_count ?? 0} chapters
                     </p>
                   </div>
                 </Link>
