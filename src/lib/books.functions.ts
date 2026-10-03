@@ -25,6 +25,7 @@ export type BookRow = {
   scroll_pos: number;
   last_read_at: string | null;
   created_at: string;
+  chapter_count?: number;
 };
 
 export type ChapterRow = {
@@ -61,7 +62,20 @@ export const listBooks = createServerFn({ method: "GET" })
       .order("last_read_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []) as unknown as BookRow[];
+    const rows = (data ?? []) as unknown as BookRow[];
+    if (rows.length === 0) return rows;
+    const counts = new Map<string, number>();
+    for (let from = 0; ; from += 1000) {
+      const { data: chapters, error: chapterError } = await context.supabase
+        .from("chapters")
+        .select("book_id")
+        .in("book_id", rows.map((book) => book.id))
+        .range(from, from + 999);
+      if (chapterError) throw new Error(chapterError.message);
+      for (const chapter of chapters ?? []) counts.set(chapter.book_id, (counts.get(chapter.book_id) ?? 0) + 1);
+      if (!chapters || chapters.length < 1000) break;
+    }
+    return rows.map((book) => ({ ...book, chapter_count: counts.get(book.id) ?? 0 }));
   });
 
 export const getBook = createServerFn({ method: "GET" })

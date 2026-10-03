@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Treat `books.progress` as the percentage of chapters marked read; chapter read/delete actions must recalculate it and refresh library data so all surfaces stay consistent.

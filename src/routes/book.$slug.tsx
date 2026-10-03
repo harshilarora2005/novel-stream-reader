@@ -205,7 +205,7 @@ function BookDetail() {
         (line) => setLiveLog((lines) => [...lines, line]),
       );
     },
-    onSuccess: async () => { setChapterUrl(""); await refresh(); },
+    onSuccess: async () => { setChapterUrl(""); await refreshAll(); },
   });
   const moreMutation = useMutation({
     mutationFn: () => {
@@ -216,7 +216,7 @@ function BookDetail() {
         engine,
       );
     },
-    onSuccess: refresh,
+    onSuccess: refreshAll,
   });
   const reextractMutation = useMutation({
     mutationFn: (id: string) => {
@@ -234,7 +234,7 @@ function BookDetail() {
     onSuccess: async () => {
       setPasteTitle("");
       setPasteText("");
-      await refresh();
+      await refreshAll();
     },
   });
   const moveMutation = useMutation({
@@ -490,9 +490,7 @@ function BookDetail() {
                   <Button type="button" size="sm" variant="outline" className="h-7 px-2" disabled={bulkReadMutation.isPending} onClick={() => bulkReadMutation.mutate(true)}><CheckCircle2 />Mark read</Button>
                   <Button type="button" size="sm" variant="outline" className="h-7 px-2" disabled={bulkReadMutation.isPending} onClick={() => bulkReadMutation.mutate(false)}><Circle />Mark unread</Button>
                   <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setSelected(new Set()); setConfirmBulk(false); }}>Clear</Button>
-                  {confirmBulk
-                    ? <><Button type="button" size="sm" variant="destructive" className="h-7 px-2" disabled={bulkDeleteMutation.isPending} onClick={() => bulkDeleteMutation.mutate([...selected])}>{bulkDeleteMutation.isPending && <Loader2 className="animate-spin" />}Delete {selected.size}</Button><Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => setConfirmBulk(false)}>Cancel</Button></>
-                    : <Button type="button" size="sm" variant="outline" className="h-7 px-2 hover:text-destructive" onClick={() => setConfirmBulk(true)}><Trash2 />Delete selected</Button>}
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 hover:text-destructive" onClick={() => setConfirmBulk(true)}><Trash2 />Delete selected</Button>
                 </>}
               </div>
               {bulkDeleteMutation.isError && <p className="mt-2 text-xs text-destructive">{(bulkDeleteMutation.error as Error).message}</p>}
