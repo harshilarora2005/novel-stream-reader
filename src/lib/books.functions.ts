@@ -251,6 +251,25 @@ export const updateChapterMeta = createServerFn({ method: "POST" })
       .update(patch as never)
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (data.read !== undefined) {
+      const { data: chapter } = await context.supabase
+        .from("chapters")
+        .select("book_id")
+        .eq("id", data.id)
+        .maybeSingle();
+      if (chapter) {
+        const [{ count: total }, { count: read }] = await Promise.all([
+          context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", chapter.book_id),
+          context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", chapter.book_id).eq("read", true),
+        ]);
+        const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
+        const { error: progressError } = await context.supabase
+          .from("books")
+          .update({ progress, updated_at: new Date().toISOString() })
+          .eq("id", chapter.book_id);
+        if (progressError) throw new Error(progressError.message);
+      }
+    }
     return { ok: true };
   });
 
@@ -258,8 +277,25 @@ export const deleteChapter = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => z.object({ id: z.string() }).parse(d))
   .handler(async ({ data, context }) => {
+    const { data: chapter } = await context.supabase
+      .from("chapters")
+      .select("book_id")
+      .eq("id", data.id)
+      .maybeSingle();
     const { error } = await context.supabase.from("chapters").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (chapter) {
+      const [{ count: total }, { count: read }] = await Promise.all([
+        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", chapter.book_id),
+        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", chapter.book_id).eq("read", true),
+      ]);
+      const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
+      const { error: progressError } = await context.supabase
+        .from("books")
+        .update({ progress, updated_at: new Date().toISOString() })
+        .eq("id", chapter.book_id);
+      if (progressError) throw new Error(progressError.message);
+    }
     return { ok: true };
   });
 
@@ -352,6 +388,48 @@ export const deleteChapters = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     }
     const { data: book } = await context.supabase.from("books").select("id").eq("slug", data.slug).maybeSingle();
-    if (book) await context.supabase.rpc("renumber_chapters", { p_book_id: book.id });
+    if (book) {
+      await context.supabase.rpc("renumber_chapters", { p_book_id: book.id });
+      const [{ count: total }, { count: read }] = await Promise.all([
+        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", book.id),
+        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", book.id).eq("read", true),
+      ]);
+      const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
+      const { error: progressError } = await context.supabase
+        .from("books")
+        .update({ progress, updated_at: new Date().toISOString() })
+        .eq("id", book.id);
+      if (progressError) throw new Error(progressError.message);
+    }
     return { ok: true, deleted: data.ids.length };
+  });
+
+/** Mark several chapters read or unread and keep the book's progress in sync. */
+export const updateChaptersRead = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { slug: string; ids: string[]; read: boolean }) =>
+    z.object({ slug: z.string(), ids: z.array(z.string()).min(1).max(10000), read: z.boolean() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: book } = await context.supabase.from("books").select("id").eq("slug", data.slug).maybeSingle();
+    if (!book) throw new Error("Book not found.");
+    for (let i = 0; i < data.ids.length; i += 200) {
+      const { error } = await context.supabase
+        .from("chapters")
+        .update({ read: data.read })
+        .eq("book_id", book.id)
+        .in("id", data.ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+    }
+    const [{ count: total }, { count: read }] = await Promise.all([
+      context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", book.id),
+      context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", book.id).eq("read", true),
+    ]);
+    const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
+    const { error: progressError } = await context.supabase
+      .from("books")
+      .update({ progress, updated_at: new Date().toISOString() })
+      .eq("id", book.id);
+    if (progressError) throw new Error(progressError.message);
+    return { ok: true, updated: data.ids.length, progress };
   });
