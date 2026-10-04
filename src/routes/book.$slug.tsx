@@ -148,6 +148,8 @@ function BookDetail() {
     ]);
   };
   const refresh = () => qc.invalidateQueries({ queryKey: ["book", slug] });
+  const coverInput = useRef<HTMLInputElement>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
   const detailsChanged = JSON.stringify(draft) !== JSON.stringify(savedDraft);
 
   const metaMutation = useMutation({
@@ -364,7 +366,15 @@ function BookDetail() {
                 <Field label="Author" className="sm:col-span-2"><Input value={draft.author} onChange={(e) => updateDraft("author", e.target.value)} /></Field>
                 <Field label="Series"><Input value={draft.series} onChange={(e) => updateDraft("series", e.target.value)} placeholder="—" /></Field>
                 <Field label="Volume"><Input value={draft.volume} onChange={(e) => updateDraft("volume", e.target.value)} placeholder="—" /></Field>
-                <Field label="Cover link" className="sm:col-span-2"><Input value={draft.cover} onChange={(e) => updateDraft("cover", e.target.value)} placeholder="https://…" /></Field>
+                <Field label="Cover" className="sm:col-span-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Input className="min-w-0 flex-1" value={draft.cover.startsWith("data:") ? "Uploaded image" : draft.cover} readOnly={draft.cover.startsWith("data:")} onChange={(e) => updateDraft("cover", e.target.value)} placeholder="https://… or upload" />
+                    <input ref={coverInput} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { setCoverError(null); updateDraft("cover", await coverFromFile(f)); } catch (err) { setCoverError(err instanceof Error ? err.message : "Upload failed."); } }} />
+                    <Button type="button" variant="outline" size="sm" onClick={() => coverInput.current?.click()}><Upload />Upload</Button>
+                    {draft.cover && <Button type="button" variant="ghost" size="sm" aria-label="Remove cover" onClick={() => updateDraft("cover", "")}><X /></Button>}
+                  </div>
+                  {coverError && <p className="mt-1 text-xs text-destructive">{coverError}</p>}
+                </Field>
                 <Field label="Tags" className="sm:col-span-2"><Input value={draft.tags} onChange={(e) => updateDraft("tags", e.target.value)} placeholder="fantasy, ongoing" /></Field>
               </form>
 
