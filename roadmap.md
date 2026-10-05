@@ -11,6 +11,7 @@
 - [x] Instant library (saved copy shows immediately)
 - [x] Offline reading (save books to device)
 - [x] Faster first open + faster auto sign-in
+- [x] Overhaul the mobile library and separate crowded navigation
 - [ ] Reading stats
 - [ ] Novel description field
 - [ ] Reading queue
