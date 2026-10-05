@@ -12,13 +12,15 @@ import {
   Loader2,
   Plus,
   Upload,
+  X,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { coverFromFile } from "@/lib/cover-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
