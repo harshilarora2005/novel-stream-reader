@@ -12,6 +12,7 @@ import {
   Loader2,
   Plus,
   Upload,
+  X,
   RefreshCw,
   RotateCcw,
   Save,
