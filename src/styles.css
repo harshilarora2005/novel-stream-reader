@@ -6,7 +6,7 @@
 
 /*
  * Marginal design system — "small-press reader".
- * Plum Archive palette, Lora display, Nunito Sans UI, JetBrains Mono labels.
+ * Plum Archive palette, Fraunces display, Nunito Sans UI, JetBrains Mono labels.
  * All colors live here as tokens. Never hardcode colors in components.
  */
 
@@ -120,10 +120,10 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --font-display: "Lora", Georgia, serif;
+  --font-display: "Fraunces", Georgia, serif;
   --font-body: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --font-reading: "Lora", Georgia, serif;
+  --font-reading: "Fraunces", Georgia, serif;
 
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --animate-fade-up: fade-up 0.7s var(--ease) both;

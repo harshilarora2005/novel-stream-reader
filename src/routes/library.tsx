@@ -2,7 +2,18 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Loader2, Search, Upload, X } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  Highlighter,
+  Link2,
+  Loader2,
+  LogOut,
+  NotebookPen,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import { listBooks, previewSourceUrl, type BookRow } from "@/lib/books.functions";
 import { importBookFile } from "@/lib/uploads.functions";
 import { fileToBase64 } from "@/lib/file-base64";
@@ -172,21 +183,21 @@ function Library() {
     Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
 
   return (
-    <main className="min-h-screen bg-paper font-body text-ink">
-      <section className="mx-auto max-w-[960px] px-5 pt-7 pb-8 sm:px-6 sm:pt-12">
+    <main className="min-h-screen bg-paper pb-20 font-body text-ink md:pb-0">
+      <section className="mx-auto max-w-[960px] px-5 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-8 sm:pt-12">
         <div className="animate-fade-up">
-          <div className="flex items-center justify-between gap-3">
-            <p className="label min-w-0 text-tint">Marginal</p>
-            <div className="flex shrink-0 items-center gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line pb-5">
+            <p className="min-w-0 truncate font-display text-2xl font-semibold text-ink">Marginal.</p>
+            <div className="hidden shrink-0 items-center gap-2 md:flex">
               <Link
                 to="/highlights"
-                className="rounded-lg border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+                className="rounded-full border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
               >
                 Marks
               </Link>
               <Link
                 to="/notes"
-                className="rounded-lg border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+                className="rounded-full border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
               >
                 Notes
               </Link>
@@ -194,19 +205,21 @@ function Library() {
 
               <button
                 onClick={signOut}
-                className="rounded-lg border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+                className="rounded-full border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
               >
                 Sign out
               </button>
             </div>
+            <div className="md:hidden">
+              <ThemeToggle />
+            </div>
           </div>
           <div className="min-w-0">
-            <h1 className="mt-5 max-w-[16ch] text-balance font-display text-4xl tracking-tight sm:mt-3 sm:text-4xl md:text-5xl">
+            <h1 className="mt-10 max-w-[13ch] text-balance font-display text-[42px] font-medium leading-[0.98] sm:mt-12 sm:text-5xl md:text-6xl">
               A reading room, not a feed.
             </h1>
-            <p className="mt-3 max-w-[46ch] text-pretty text-[15px] text-ink-soft">
-              Paste a link. Marginal strips everything that isn't the story, then sets it exactly
-              like a well-worn paperback you'd keep.
+            <p className="mt-5 max-w-[36ch] text-pretty text-[15px] leading-7 text-ink-soft sm:text-base">
+              Marginal strips the noise, leaving only the story—set like a well-worn paperback.
             </p>
           </div>
         </div>
@@ -217,16 +230,16 @@ function Library() {
             const v = url.trim();
             if (v) importer.mutate({ url: v });
           }}
-          className="mt-8 grid animate-fade-up grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-line bg-paper-deep p-2 [animation-delay:120ms] sm:mt-9 sm:gap-3 sm:px-4 sm:py-3.5"
+          className="mt-9 grid animate-fade-up grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-2xl border border-line bg-paper-deep p-2 [animation-delay:120ms] sm:mt-10 sm:gap-3 sm:px-4 sm:py-3"
         >
-          <div className="flex min-w-0 items-center gap-2 pl-2 sm:gap-3 sm:pl-0">
-            <span className="shrink-0 font-mono text-sm text-tint">⌘</span>
+          <div className="flex min-w-0 items-center gap-3 pl-3 sm:pl-1">
+            <Link2 aria-hidden="true" className="size-4 shrink-0 text-ink-soft" />
             <input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               disabled={importer.isPending}
-              className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-ink-soft/60 sm:text-[15px]"
-              placeholder="Paste a novel or chapter link…"
+              className="min-w-0 flex-1 bg-transparent py-2 text-[14px] outline-none placeholder:text-ink-soft/60 sm:text-[15px]"
+              placeholder="Paste a novel link…"
             />
           </div>
           <span className="hidden font-mono text-[10px] tracking-[0.2em] text-inkline md:block">
@@ -234,15 +247,15 @@ function Library() {
           </span>
           <button
             disabled={importer.isPending}
-            className="flex shrink-0 items-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink/80 disabled:opacity-60 sm:px-5"
+            className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink/80 disabled:opacity-60"
           >
             {importer.isPending && <Loader2 className="size-4 animate-spin" />}
             {importer.isPending ? "Reading…" : "Add"}
           </button>
         </form>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tint">Extractor</span>
-          <div className="grid grid-cols-2 gap-1 rounded-md border border-line p-1">
+        <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap">
+          <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-ink-soft">Extractor</span>
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper-deep p-1">
             {([["direct", "Normal"], ["dynamic", "Dynamic"]] as const).map(([value, label]) => (
               <Button
                 key={value}
@@ -250,13 +263,13 @@ function Library() {
                 size="sm"
                 variant={engine === value ? "secondary" : "ghost"}
                 onClick={() => setEngine(value)}
-                className="h-7 px-3"
+                 className="h-8 rounded-lg px-4"
               >
                 {label}
               </Button>
             ))}
           </div>
-          <span className="text-[11px] text-ink-soft">
+          <span className="col-span-2 text-[11px] text-ink-soft sm:col-span-1">
             {engine === "direct"
               ? "Fast and free. Use this first."
               : "Renders the page elsewhere — slower, for sites that block us."}
@@ -273,13 +286,15 @@ function Library() {
           </p>
         )}
 
-        <div className="mt-3 rounded-xl border border-dashed border-line bg-paper-deep/40 p-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Upload aria-hidden="true" className="size-4 shrink-0 text-tint" />
-            <p className="min-w-0 text-sm text-ink-soft">
+        <div className="mt-6 rounded-2xl border border-dashed border-line bg-paper-deep/30 p-5 transition-colors hover:bg-paper-deep/50 sm:p-6">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-4">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-paper-deep">
+              <Upload aria-hidden="true" className="size-4 text-tint" />
+            </span>
+            <p className="min-w-0 self-center text-sm leading-6 text-ink-soft">
               No link? Add a book from a file — EPUB, PDF, TXT or Markdown.
             </p>
-            <label className="shrink-0">
+            <label className="col-start-2 shrink-0 justify-self-start">
               <input
                 type="file"
                 accept=".epub,.pdf,.txt,.md,.markdown"
@@ -291,7 +306,7 @@ function Library() {
                   if (file) uploader.mutate(file);
                 }}
               />
-              <span className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm transition-colors hover:border-inkline">
+              <span className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-line px-4 py-2 text-sm transition-colors hover:border-inkline hover:bg-paper-deep">
                 {uploader.isPending && <Loader2 className="size-4 animate-spin" />}
                 {uploader.isPending ? "Reading the file…" : "Choose a file"}
               </span>
@@ -390,9 +405,9 @@ function Library() {
 
       </section>
 
-      <section className="mx-auto max-w-[960px] px-5 py-8 sm:px-6 sm:py-10">
+      <section className="mx-auto max-w-[960px] px-5 py-10 sm:px-8 sm:py-12">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-t border-line pt-5">
-          <h2 className="label min-w-0 text-tint">(a) Continue reading</h2>
+          <h2 className="min-w-0 truncate font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">Continue reading</h2>
           <span className="shrink-0 font-mono text-[10px] text-ink-soft sm:text-[11px]">
             {books.filter((b) => b.last_read_at !== null || b.current_chapter > 0).length} in progress
           </span>
@@ -404,16 +419,16 @@ function Library() {
         ) : (
           <div className="mt-5 min-w-0 space-y-3">
             {inProgress[0] && (
-              <article className="animate-fade-up overflow-hidden rounded-xl border border-inkline bg-paper-deep/60 p-5 shadow-sm">
+              <article className="animate-fade-up overflow-hidden rounded-2xl border border-line bg-paper-deep/60 p-5 transition-colors hover:border-inkline sm:p-6">
                 <div className="flex min-w-0 items-start gap-4">
                   {inProgress[0].cover_url ? (
-                    <img src={inProgress[0].cover_url} alt={`Cover of ${inProgress[0].title}`} className="h-20 w-14 shrink-0 rounded-md object-cover" />
+                    <img src={inProgress[0].cover_url} alt={`Cover of ${inProgress[0].title}`} className="h-24 w-16 shrink-0 -rotate-2 rounded-lg object-cover shadow-lg transition-transform hover:rotate-0" />
                   ) : (
-                    <CoverPlate className="h-20 w-14 shrink-0 rounded-md" />
+                    <CoverPlate className="h-24 w-16 shrink-0 -rotate-2 rounded-lg shadow-lg" />
                   )}
                   <div className="min-w-0 flex-1">
                     <Link to="/book/$slug" params={{ slug: inProgress[0].slug }} className="block">
-                      <h3 className="line-clamp-2 font-display text-xl leading-tight transition-colors hover:text-tint">{inProgress[0].title}</h3>
+                      <h3 className="line-clamp-2 font-display text-xl font-medium leading-tight transition-colors hover:text-tint sm:text-2xl">{inProgress[0].title}</h3>
                     </Link>
                       <p className="mt-1 truncate text-xs text-ink-soft">{inProgress[0].author || "Unknown author"} · {inProgress[0].chapter_count ?? 0} chapters</p>
                     <div className="mt-4 h-1 overflow-hidden rounded-full bg-ink/10">
@@ -425,7 +440,7 @@ function Library() {
                     </div>
                   </div>
                 </div>
-                <Button asChild className="mt-5 w-full">
+                <Button asChild className="mt-5 w-full rounded-xl">
                   <Link to="/read/$slug" params={{ slug: inProgress[0].slug }}>
                     Resume reading <ArrowRight aria-hidden="true" />
                   </Link>
@@ -433,7 +448,7 @@ function Library() {
               </article>
             )}
             {inProgress[1] && (
-              <Link to="/read/$slug" params={{ slug: inProgress[1].slug }} className="grid min-w-0 animate-fade-up grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl border border-line bg-paper-deep/30 p-4 transition-colors hover:border-inkline [animation-delay:80ms]">
+              <Link to="/read/$slug" params={{ slug: inProgress[1].slug }} className="grid min-w-0 animate-fade-up grid-cols-[48px_minmax(0,1fr)] items-center gap-4 overflow-hidden rounded-2xl border border-line bg-paper-deep/30 p-4 transition-colors hover:border-inkline sm:grid-cols-[48px_minmax(0,1fr)_auto] [animation-delay:80ms]">
                 {inProgress[1].cover_url ? (
                   <img src={inProgress[1].cover_url} alt={`Cover of ${inProgress[1].title}`} className="h-14 w-10 rounded object-cover" />
                 ) : (
@@ -446,7 +461,7 @@ function Library() {
                     <div className="h-full bg-pencil" style={{ width: `${safeProgress(inProgress[1].progress)}%` }} />
                   </div>
                 </div>
-                <div className="max-w-24 text-right font-mono text-[9px] text-ink-soft sm:text-[10px]">
+                <div className="col-start-2 max-w-24 text-left font-mono text-[9px] text-ink-soft sm:col-start-auto sm:text-right sm:text-[10px]">
                   <p>Ch. {inProgress[1].current_chapter} · {inProgress[1].progress}%</p>
                   <p className="mt-1 text-tint">{inProgress[1].last_read_at ? new Date(inProgress[1].last_read_at).toLocaleDateString() : "New"}</p>
                 </div>
@@ -459,9 +474,9 @@ function Library() {
         )}
       </section>
 
-      <section id="shelf" className="mx-auto max-w-[960px] scroll-mt-6 border-t border-line px-5 py-8 sm:px-6 sm:py-10">
+      <section id="shelf" className="mx-auto max-w-[960px] scroll-mt-6 border-t border-line px-5 py-10 sm:px-8 sm:py-12">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
-          <h2 className="label min-w-0 text-tint">(b) The shelf</h2>
+          <h2 className="min-w-0 font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">The library</h2>
           <span className="shrink-0 font-mono text-[10px] text-ink-soft">{books.length} books</span>
         </div>
 
@@ -511,7 +526,7 @@ function Library() {
                   key={b.slug}
                   to="/book/$slug"
                   params={{ slug: b.slug }}
-                  className="grid animate-fade-up grid-cols-[88px_minmax(0,1fr)] gap-4 rounded-xl border border-line bg-paper-deep/30 p-3 transition-colors hover:border-inkline sm:block"
+                   className="grid animate-fade-up grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-4 border-b border-line py-4 transition-colors hover:bg-paper-deep/30 sm:block sm:rounded-xl sm:border sm:bg-paper-deep/30 sm:p-3 sm:hover:border-inkline"
                   style={{ animationDelay: `${180 + i * 70}ms` }}
                 >
                   {b.cover_url ? (
@@ -519,18 +534,19 @@ function Library() {
                       src={b.cover_url}
                       alt={`Cover of ${b.title}`}
                       loading="lazy"
-                      className="aspect-[3/4] w-[88px] rounded-md object-cover sm:w-full"
+                      className="aspect-[3/4] w-[76px] rounded-lg object-cover shadow-md sm:w-full"
                     />
                   ) : (
-                    <CoverPlate className="aspect-[3/4] w-[88px] sm:w-full" />
+                    <CoverPlate className="aspect-[3/4] w-[76px] rounded-lg sm:w-full" />
                   )}
                   <div className="min-w-0 self-center sm:mt-3">
-                    <p className="text-pretty font-display text-lg leading-tight sm:text-base">{b.title}</p>
+                    <p className="line-clamp-2 text-pretty font-display text-lg font-medium leading-tight sm:text-base">{b.title}</p>
                     <p className="mt-1 truncate text-xs text-ink-soft">
                       {b.volume ? `${b.volume} · ` : ""}
                       {b.series ?? b.author} · {b.chapter_count ?? 0} chapters
                     </p>
                   </div>
+                  <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-ink-soft sm:hidden" />
                 </Link>
               ))}
             </div>
@@ -541,6 +557,25 @@ function Library() {
       <footer className="mx-auto max-w-[960px] border-t border-line px-6 py-8 font-mono text-[10px] text-ink-soft">
         Marginal · paste a link, keep the story
       </footer>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur md:hidden" aria-label="Library navigation">
+        <a href="#shelf" className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink">
+          <BookOpen aria-hidden="true" className="size-4" />
+          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Library</span>
+        </a>
+        <Link to="/highlights" className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink-soft">
+          <Highlighter aria-hidden="true" className="size-4" />
+          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Marks</span>
+        </Link>
+        <Link to="/notes" className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink-soft">
+          <NotebookPen aria-hidden="true" className="size-4" />
+          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Notes</span>
+        </Link>
+        <button onClick={signOut} className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink-soft">
+          <LogOut aria-hidden="true" className="size-4" />
+          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Sign out</span>
+        </button>
+      </nav>
     </main>
   );
 }
