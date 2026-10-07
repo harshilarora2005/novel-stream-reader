@@ -121,6 +121,48 @@ export const getChapter = createServerFn({ method: "GET" })
     return row ?? null;
   });
 
+/** Find words inside a book's chapter text; returns short snippets around each hit. */
+export const searchBookText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { bookId: string; q: string }) =>
+    z.object({ bookId: z.string(), q: z.string().min(2).max(200) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const q = data.q.trim();
+    const safe = q.replace(/[%_\\,()]/g, (c) => `\\${c}`);
+    const { data: rows } = await context.supabase
+      .from("chapters")
+      .select("id,n,title,content")
+      .eq("book_id", data.bookId)
+      .ilike("content", `%${safe}%`)
+      .order("n")
+      .limit(200);
+    const lower = q.toLowerCase();
+    const hits: { id: string; n: number; title: string; snippet: string; count: number }[] = [];
+    for (const r of rows ?? []) {
+      const text = (r.content ?? "").replace(/\s+/g, " ");
+      const t = text.toLowerCase();
+      let count = 0;
+      let first = -1;
+      for (let i = t.indexOf(lower); i >= 0; i = t.indexOf(lower, i + lower.length)) {
+        if (first < 0) first = i;
+        count++;
+      }
+      if (first < 0) continue;
+      const start = Math.max(0, first - 60);
+      const end = Math.min(text.length, first + q.length + 80);
+      hits.push({
+        id: r.id,
+        n: r.n,
+        title: r.title,
+        count,
+        snippet: (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : ""),
+      });
+    }
+    return hits;
+  });
+
+
 /** Look at a link and report what would be imported, without saving anything. */
 export const previewSourceUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
