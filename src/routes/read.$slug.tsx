@@ -453,26 +453,59 @@ function Reader() {
           </div>
         </div>
         {searchOpen && (
-          <div className="mx-auto max-w-[1100px] px-3 pb-3 sm:px-6">
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search chapter titles…"
-              className="w-full rounded-lg border border-line bg-paper-deep px-3 py-2 text-sm outline-none"
-            />
-            {matches.length > 0 && (
-              <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-line">
+          <div className="mx-auto max-w-[720px] px-3 pb-3 sm:px-6">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find words anywhere in this book…"
+                className="w-full rounded-full border border-line bg-paper-deep py-2.5 pl-9 pr-9 text-sm outline-none focus:border-inkline"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft hover:text-ink"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+            {debounced.length >= 2 && (
+              <div className="mt-2 max-h-[55vh] overflow-y-auto rounded-xl border border-line bg-paper shadow-lg">
+                <p className="border-b border-line px-4 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
+                  {textSearch.isFetching
+                    ? "Searching every page…"
+                    : `${matches.length}${matches.length >= 200 ? "+" : ""} chapter${matches.length === 1 ? "" : "s"} · ${matches.reduce((a, m) => a + m.count, 0)} mentions`}
+                </p>
+                {!textSearch.isFetching && matches.length === 0 && (
+                  <p className="px-4 py-6 text-center text-sm text-ink-soft">Not a whisper of “{debounced}”.</p>
+                )}
                 {matches.map((m) => (
                   <button
                     key={m.id}
                     onClick={() => {
-                      go(chapters.findIndex((c) => c.id === m.id));
+                      const i = chapters.findIndex((c) => c.id === m.id);
+                      if (i >= 0) {
+                        setJump(debounced);
+                        if (i === index) chapterQuery.refetch();
+                        else go(i);
+                      }
                       setSearchOpen(false);
                     }}
-                    className="block w-full truncate px-3 py-2 text-left text-sm hover:bg-paper-deep"
+                    className="block w-full border-b border-line/60 px-4 py-3 text-left last:border-0 hover:bg-paper-deep"
                   >
-                    {m.title}
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-sm font-medium">{m.title}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-ink-soft">
+                        ch {m.n} · {m.count}×
+                      </span>
+                    </span>
+                    <span className="mt-1 line-clamp-2 block font-display text-[13px] leading-snug text-ink-soft">
+                      {markSnippet(m.snippet)}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -492,14 +525,20 @@ function Reader() {
         >
           <p className="text-center font-mono text-[10px] uppercase tracking-[0.25em] text-ink-soft">
             Chapter {index + 1} of {chapters.length}
+            {current.words > 0 && ` · ${Math.max(1, Math.round(current.words / 230))} min read`}
           </p>
           <h1 className="mx-auto mt-3 max-w-[24ch] text-balance text-center font-display text-3xl leading-tight tracking-tight sm:text-4xl">
             {current.title}
           </h1>
-          <div className="mx-auto mt-6 h-px w-12 bg-inkline" />
+          <div className="mx-auto mt-6 flex items-center justify-center gap-3 text-pencil" aria-hidden>
+            <span className="h-px w-10 bg-inkline" />
+            <span className="text-sm">❦</span>
+            <span className="h-px w-10 bg-inkline" />
+          </div>
 
           <div
-            className="mx-auto mt-10"
+            data-reading-body
+            className="reading-body mx-auto mt-10"
             style={{
               fontFamily: fontStack(s.font),
               fontSize: `${s.size}px`,
@@ -508,7 +547,11 @@ function Reader() {
             }}
           >
             {chapterQuery.isLoading ? (
-              <p className="text-center font-mono text-[11px] text-ink-soft">Opening chapter…</p>
+              <div className="space-y-4 py-4" aria-label="Opening chapter">
+                {[92, 100, 85, 97, 70].map((w, i) => (
+                  <div key={i} className="h-3 animate-pulse rounded-full bg-ink/10" style={{ width: `${w}%` }} />
+                ))}
+              </div>
             ) : richHtml ? (
               <div
                 className="chapter-html"
@@ -527,6 +570,11 @@ function Reader() {
               ))
             )}
 
+            {!chapterQuery.isLoading && (
+              <p className="mt-12 text-center font-display text-lg italic text-ink-soft">
+                {index >= chapters.length - 1 ? "— the end, for now —" : "· · ·"}
+              </p>
+            )}
           </div>
 
           <nav className="mx-auto mt-14 grid max-w-[720px] grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-line pt-6">
