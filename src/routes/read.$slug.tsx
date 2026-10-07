@@ -16,6 +16,9 @@ import {
   CheckCircle2,
   Circle,
   Highlighter,
+  Copy,
+  BookA,
+  Wand2,
 } from "lucide-react";
 import {
   getBook,
@@ -24,11 +27,13 @@ import {
   updateBookMeta,
   updateChapterMeta,
   searchBookText,
+  fixChapterSpacing,
 } from "@/lib/books.functions";
 import {
   addHighlight,
   deleteHighlight,
   listBookHighlights,
+  setHighlightColor,
 } from "@/lib/highlights.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
@@ -85,6 +90,8 @@ function Reader() {
   const dropHl = useServerFn(deleteHighlight);
   const fetchBookHls = useServerFn(listBookHighlights);
   const findText = useServerFn(searchBookText);
+  const fixChapter = useServerFn(fixChapterSpacing);
+  const recolorHl = useServerFn(setHighlightColor);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -616,8 +623,6 @@ function Reader() {
       {current ? (
         <article
           className="mx-auto animate-fade px-5 pb-24 pt-12 sm:px-8"
-          onMouseUp={captureSelection}
-          onTouchEnd={() => setTimeout(captureSelection, 10)}
         >
           <p className="text-center font-mono text-[10px] uppercase tracking-[0.25em] text-ink-soft">
             Chapter {index + 1} of {chapters.length}
@@ -634,6 +639,7 @@ function Reader() {
 
           <div
             data-reading-body
+            onClick={onMarkClick}
             className="reading-body mx-auto mt-10"
             style={{
               fontFamily: fontStack(s.font),
@@ -651,7 +657,6 @@ function Reader() {
             ) : richHtml ? (
               <div
                 className="chapter-html"
-                onClick={onMarkClick}
                 dangerouslySetInnerHTML={{ __html: markedHtml ?? "" }}
               />
             ) : paragraphs.length === 0 ? (
@@ -666,6 +671,17 @@ function Reader() {
               ))
             )}
 
+            {!chapterQuery.isLoading && paragraphs.length > 0 && (
+              <div className="mt-10 flex justify-center">
+                <button
+                  onClick={fixSpacing}
+                  disabled={fixing}
+                  className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-sans text-xs text-ink-soft transition-colors hover:border-inkline hover:text-ink disabled:opacity-50"
+                >
+                  <Wand2 className="size-3.5" /> {fixing ? "Fixing…" : "Fix broken spacing in this chapter"}
+                </button>
+              </div>
+            )}
             {!chapterQuery.isLoading && (
               <p className="mt-12 text-center font-display text-lg italic text-ink-soft">
                 {index >= chapters.length - 1 ? "— the end, for now —" : "· · ·"}
@@ -781,19 +797,48 @@ function Reader() {
         </div>
       </aside>
 
-      {/* Selection → highlight popover */}
+      {/* Selection toolbar — buttons never take focus, so the selection stays */}
       {sel && (
         <div
           className="fixed z-50"
-          style={{ left: sel.x, top: sel.y, transform: "translate(-50%, -135%)" }}
+          style={{ left: sel.x, top: Math.max(sel.y, 64), transform: "translate(-50%, -125%)" }}
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
         >
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={keep}
-            className="flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-lg hover:border-inkline"
-          >
-            <Highlighter className="size-3.5" /> Highlight
-          </button>
+          <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1.5 text-ink shadow-lg">
+            <Highlighter className="ml-1 size-3.5 text-ink-soft" />
+            {["rose", "amber", "sage", "sky"].map((c) => (
+              <button
+                key={c}
+                onClick={() => keep(c)}
+                aria-label={`Highlight ${c}`}
+                className="size-6 rounded-full border border-line transition-transform hover:scale-110"
+                style={{ background: `var(--hl-${c})` }}
+              />
+            ))}
+            <span className="mx-1 h-5 w-px bg-line" />
+            <button onClick={copySel} aria-label="Copy" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
+              <Copy className="size-3.5" />
+            </button>
+            <button onClick={defineSel} aria-label="Define" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
+              <BookA className="size-3.5" />
+            </button>
+            <button onClick={searchSel} aria-label="Search the book" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
+              <Search className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {define && (
+        <div className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-[460px] animate-fade rounded-2xl border border-line bg-paper p-4 text-ink shadow-xl">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-display text-lg italic">{define.word}</p>
+            <button onClick={() => setDefine(null)} aria-label="Close" className="text-ink-soft hover:text-ink">
+              <X className="size-4" />
+            </button>
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{define.text}</p>
         </div>
       )}
 
@@ -803,7 +848,16 @@ function Reader() {
           className="fixed z-50"
           style={{ left: removing.x, top: removing.y, transform: "translate(-50%, -130%)" }}
         >
-          <div className="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 shadow-lg">
+          <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 shadow-lg">
+            {''' + COLORS + '''.map((c) => (
+              <button
+                key={c}
+                onClick={() => recolor(removing.id, c)}
+                aria-label={`Make ${c}`}
+                className="size-5 rounded-full border border-line"
+                style={{ background: `var(--hl-${c})` }}
+              />
+            ))}
             <button
               onClick={async () => {
                 const id = removing.id;
