@@ -148,6 +148,7 @@ export type Database = {
           chapter_id: string
           chapter_n: number
           chapter_title: string
+          color: string
           created_at: string
           id: string
           note: string
@@ -159,6 +160,7 @@ export type Database = {
           chapter_id: string
           chapter_n: number
           chapter_title?: string
+          color?: string
           created_at?: string
           id?: string
           note?: string
@@ -170,6 +172,7 @@ export type Database = {
           chapter_id?: string
           chapter_n?: number
           chapter_title?: string
+          color?: string
           created_at?: string
           id?: string
           note?: string
