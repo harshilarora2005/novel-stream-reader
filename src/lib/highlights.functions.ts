@@ -7,6 +7,7 @@ export type BookHighlight = {
   chapter_id: string;
   chapter_n: number;
   text: string;
+  color: string;
 };
 
 export type HighlightRow = {
@@ -32,6 +33,7 @@ export const addHighlight = createServerFn({ method: "POST" })
         chapterN: z.number().int(),
         chapterTitle: z.string().max(300),
         text: z.string().min(2).max(4000),
+        color: z.string().max(20).optional(),
       })
       .parse(d),
   )
@@ -45,6 +47,7 @@ export const addHighlight = createServerFn({ method: "POST" })
         chapter_n: data.chapterN,
         chapter_title: data.chapterTitle,
         text: data.text,
+        color: data.color ?? "rose",
       })
       .select("id")
       .single();
@@ -58,7 +61,7 @@ export const listBookHighlights = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { data: rows, error } = await context.supabase
       .from("highlights")
-      .select("id,chapter_id,chapter_n,text")
+      .select("id,chapter_id,chapter_n,text,color")
       .eq("book_id", data.bookId);
     if (error) throw new Error(error.message);
     return (rows ?? []) as unknown as BookHighlight[];
@@ -111,6 +114,20 @@ export const deleteHighlight = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("highlights").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setHighlightColor = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ id: z.string().uuid(), color: z.string().max(20) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("highlights")
+      .update({ color: data.color })
+      .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

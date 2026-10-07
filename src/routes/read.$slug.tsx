@@ -16,6 +16,9 @@ import {
   CheckCircle2,
   Circle,
   Highlighter,
+  Copy,
+  BookA,
+  Wand2,
 } from "lucide-react";
 import {
   getBook,
@@ -24,11 +27,13 @@ import {
   updateBookMeta,
   updateChapterMeta,
   searchBookText,
+  fixChapterSpacing,
 } from "@/lib/books.functions";
 import {
   addHighlight,
   deleteHighlight,
   listBookHighlights,
+  setHighlightColor,
 } from "@/lib/highlights.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
@@ -85,6 +90,8 @@ function Reader() {
   const dropHl = useServerFn(deleteHighlight);
   const fetchBookHls = useServerFn(listBookHighlights);
   const findText = useServerFn(searchBookText);
+  const fixChapter = useServerFn(fixChapterSpacing);
+  const recolorHl = useServerFn(setHighlightColor);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -162,15 +169,16 @@ function Reader() {
   // Wrap every occurrence of a saved highlight in the plain-text paragraphs.
   const renderPara = (p: string): React.ReactNode => {
     if (chHls.length === 0) return p;
-    let nodes: Array<string | { hl: string; t: string }> = [p];
+    type Hit = { hl: string; t: string; c: string };
+    let nodes: Array<string | Hit> = [p];
     for (const h of chHls) {
       nodes = nodes.flatMap((node) => {
         if (typeof node !== "string" || !node.includes(h.text)) return [node];
         const parts = node.split(h.text);
-        const out: Array<string | { hl: string; t: string }> = [];
+        const out: Array<string | Hit> = [];
         parts.forEach((part, i) => {
           out.push(part);
-          if (i < parts.length - 1) out.push({ hl: h.id, t: h.text });
+          if (i < parts.length - 1) out.push({ hl: h.id, t: h.text, c: h.color ?? "rose" });
         });
         return out;
       });
@@ -180,7 +188,7 @@ function Reader() {
       typeof node === "string" ? (
         node
       ) : (
-        <mark key={i} data-hl={node.hl} className="bg-pencil-soft text-inherit">
+        <mark key={i} data-hl={node.hl} data-c={node.c}>
           {node.t}
         </mark>
       ),
@@ -193,28 +201,53 @@ function Reader() {
     let html = richHtml;
     for (const h of chHls) {
       if (html.includes(h.text)) {
-        html = html.split(h.text).join(`<mark data-hl="${h.id}">${h.text}</mark>`);
+        html = html
+          .split(h.text)
+          .join(`<mark data-hl="${h.id}" data-c="${h.color ?? "rose"}">${h.text}</mark>`);
       }
     }
     return html;
   }, [richHtml, chHls]);
 
-  function captureSelection() {
-    const s = window.getSelection();
-    const text = s?.toString().trim() ?? "";
-    if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount) {
-      setSel(null);
-      return;
-    }
-    const rect = s.getRangeAt(0).getBoundingClientRect();
-    setSel({ x: rect.left + rect.width / 2, y: rect.top, text });
-  }
+  // Watch the selection directly so the toolbar never steals or clears it.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const onChange = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const s = window.getSelection();
+        const text = s?.toString().trim() ?? "";
+        const root = document.querySelector("[data-reading-body]");
+        if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount || !root?.contains(s.anchorNode)) {
+          setSel(null);
+          return;
+        }
+        const rect = s.getRangeAt(0).getBoundingClientRect();
+        setSel({ x: rect.left + rect.width / 2, y: rect.top, text });
+      }, 180);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("selectionchange", onChange);
+    };
+  }, []);
+  function captureSelection() {}
 
-  async function keep() {
+  const [define, setDefine] = useState<{ word: string; text: string } | null>(null);
+
+  async function keep(color: string) {
     if (!sel || !book || !current) return;
     const { text } = sel;
     setSel(null);
     window.getSelection()?.removeAllRanges();
+    // Show it straight away; the save happens in the background.
+    const key = ["book-highlights", book.id];
+    const prev = qc.getQueryData(key);
+    qc.setQueryData(key, (old: typeof hlQuery.data) => [
+      ...(old ?? []),
+      { id: `tmp-${Date.now()}`, chapter_id: current.id, chapter_n: current.n, text, color },
+    ]);
     try {
       await saveHl({
         data: {
@@ -223,18 +256,88 @@ function Reader() {
           chapterN: current.n,
           chapterTitle: current.title,
           text,
+          color,
         },
       });
-      await qc.invalidateQueries({ queryKey: ["book-highlights", book.id] });
     } catch {
-      // Saving a highlight should never interrupt reading.
+      qc.setQueryData(key, prev);
+    }
+    void qc.invalidateQueries({ queryKey: key });
+  }
+
+  async function copySel() {
+    if (!sel) return;
+    try {
+      await navigator.clipboard.writeText(sel.text);
+    } catch {
+      // ignore
     }
   }
 
+  async function defineSel() {
+    if (!sel) return;
+    const word = sel.text.split(/\s+/)[0]!.replace(/[^\p{L}'-]/gu, "");
+    setDefine({ word, text: "Looking it up…" });
+    try {
+      const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+      const j = (await r.json()) as Array<{
+        meanings?: Array<{ partOfSpeech?: string; definitions?: Array<{ definition?: string }> }>;
+      }>;
+      const m = Array.isArray(j) ? j[0]?.meanings?.[0] : undefined;
+      const d = m?.definitions?.[0]?.definition;
+      setDefine({ word, text: d ? `${m?.partOfSpeech ? `(${m.partOfSpeech}) ` : ""}${d}` : "No definition found." });
+    } catch {
+      setDefine({ word, text: "Couldn't reach the dictionary." });
+    }
+  }
+
+  function searchSel() {
+    if (!sel) return;
+    setQuery(sel.text.slice(0, 120));
+    setSearchOpen(true);
+  }
+
   function onMarkClick(e: MouseEvent) {
+    if (!window.getSelection()?.isCollapsed) return;
     const mark = (e.target as HTMLElement).closest("mark[data-hl]");
     if (!mark) return;
     setRemoving({ id: mark.getAttribute("data-hl")!, x: e.clientX, y: e.clientY });
+  }
+
+  async function recolor(id: string, color: string) {
+    if (!book) return;
+    const key = ["book-highlights", book.id];
+    qc.setQueryData(key, (old: typeof hlQuery.data) =>
+      (old ?? []).map((h) => (h.id === id ? { ...h, color } : h)),
+    );
+    setRemoving(null);
+    try {
+      await recolorHl({ data: { id, color } });
+    } catch {
+      void qc.invalidateQueries({ queryKey: key });
+    }
+  }
+
+  // Repair broken line breaks: join a paragraph to the next when the
+  // sentence clearly carries on, and turn *text* into italics.
+  const [fixing, setFixing] = useState(false);
+  async function fixSpacing() {
+    if (!current || !book) return;
+    const text = paragraphs.length ? paragraphs : [];
+    const out: string[] = [];
+    for (const p of text) {
+      const prev = out[out.length - 1];
+      if (prev && !/[.!?…"”’)\]*~:]$/.test(prev) && /^[\p{Ll}\d,;'’(]/u.test(p)) {
+        out[out.length - 1] = `${prev} ${p}`;
+      } else out.push(p);
+    }
+    setFixing(true);
+    try {
+      await fixChapter({ data: { id: current.id, content: out.join("\n\n") } });
+      await qc.invalidateQueries({ queryKey: ["chapter", book.id, current.n] });
+    } finally {
+      setFixing(false);
+    }
   }
 
 
@@ -520,8 +623,6 @@ function Reader() {
       {current ? (
         <article
           className="mx-auto animate-fade px-5 pb-24 pt-12 sm:px-8"
-          onMouseUp={captureSelection}
-          onTouchEnd={() => setTimeout(captureSelection, 10)}
         >
           <p className="text-center font-mono text-[10px] uppercase tracking-[0.25em] text-ink-soft">
             Chapter {index + 1} of {chapters.length}
@@ -538,6 +639,7 @@ function Reader() {
 
           <div
             data-reading-body
+            onClick={onMarkClick}
             className="reading-body mx-auto mt-10"
             style={{
               fontFamily: fontStack(s.font),
@@ -555,7 +657,6 @@ function Reader() {
             ) : richHtml ? (
               <div
                 className="chapter-html"
-                onClick={onMarkClick}
                 dangerouslySetInnerHTML={{ __html: markedHtml ?? "" }}
               />
             ) : paragraphs.length === 0 ? (
@@ -570,6 +671,17 @@ function Reader() {
               ))
             )}
 
+            {!chapterQuery.isLoading && paragraphs.length > 0 && (
+              <div className="mt-10 flex justify-center">
+                <button
+                  onClick={fixSpacing}
+                  disabled={fixing}
+                  className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-sans text-xs text-ink-soft transition-colors hover:border-inkline hover:text-ink disabled:opacity-50"
+                >
+                  <Wand2 className="size-3.5" /> {fixing ? "Fixing…" : "Fix broken spacing in this chapter"}
+                </button>
+              </div>
+            )}
             {!chapterQuery.isLoading && (
               <p className="mt-12 text-center font-display text-lg italic text-ink-soft">
                 {index >= chapters.length - 1 ? "— the end, for now —" : "· · ·"}
@@ -685,19 +797,48 @@ function Reader() {
         </div>
       </aside>
 
-      {/* Selection → highlight popover */}
+      {/* Selection toolbar — buttons never take focus, so the selection stays */}
       {sel && (
         <div
           className="fixed z-50"
-          style={{ left: sel.x, top: sel.y, transform: "translate(-50%, -135%)" }}
+          style={{ left: sel.x, top: Math.max(sel.y, 64), transform: "translate(-50%, -125%)" }}
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
         >
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={keep}
-            className="flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-lg hover:border-inkline"
-          >
-            <Highlighter className="size-3.5" /> Highlight
-          </button>
+          <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1.5 text-ink shadow-lg">
+            <Highlighter className="ml-1 size-3.5 text-ink-soft" />
+            {["rose", "amber", "sage", "sky"].map((c) => (
+              <button
+                key={c}
+                onClick={() => keep(c)}
+                aria-label={`Highlight ${c}`}
+                className="size-6 rounded-full border border-line transition-transform hover:scale-110"
+                style={{ background: `var(--hl-${c})` }}
+              />
+            ))}
+            <span className="mx-1 h-5 w-px bg-line" />
+            <button onClick={copySel} aria-label="Copy" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
+              <Copy className="size-3.5" />
+            </button>
+            <button onClick={defineSel} aria-label="Define" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
+              <BookA className="size-3.5" />
+            </button>
+            <button onClick={searchSel} aria-label="Search the book" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
+              <Search className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {define && (
+        <div className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-[460px] animate-fade rounded-2xl border border-line bg-paper p-4 text-ink shadow-xl">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-display text-lg italic">{define.word}</p>
+            <button onClick={() => setDefine(null)} aria-label="Close" className="text-ink-soft hover:text-ink">
+              <X className="size-4" />
+            </button>
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{define.text}</p>
         </div>
       )}
 
@@ -707,7 +848,16 @@ function Reader() {
           className="fixed z-50"
           style={{ left: removing.x, top: removing.y, transform: "translate(-50%, -130%)" }}
         >
-          <div className="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 shadow-lg">
+          <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 shadow-lg">
+            {''' + COLORS + '''.map((c) => (
+              <button
+                key={c}
+                onClick={() => recolor(removing.id, c)}
+                aria-label={`Make ${c}`}
+                className="size-5 rounded-full border border-line"
+                style={{ background: `var(--hl-${c})` }}
+              />
+            ))}
             <button
               onClick={async () => {
                 const id = removing.id;

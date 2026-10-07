@@ -277,3 +277,15 @@
   padding: 0.08em 0.12em 0 0;
   color: var(--pencil);
 }
+
+/* Highlight colours */
+mark[data-hl] { background: var(--hl-rose); color: inherit; border-radius: 2px; cursor: pointer; }
+mark[data-c="amber"] { background: var(--hl-amber); }
+mark[data-c="sage"] { background: var(--hl-sage); }
+mark[data-c="sky"] { background: var(--hl-sky); }
+:root {
+  --hl-rose: oklch(0.72 0.12 12 / 0.38);
+  --hl-amber: oklch(0.82 0.14 85 / 0.42);
+  --hl-sage: oklch(0.75 0.1 150 / 0.38);
+  --hl-sky: oklch(0.74 0.1 235 / 0.38);
+}
