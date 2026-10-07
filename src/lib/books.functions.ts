@@ -489,3 +489,18 @@ export const updateChaptersRead = createServerFn({ method: "POST" })
     if (progressError) throw new Error(progressError.message);
     return { ok: true, updated: data.ids.length, progress };
   });
+
+/** Rewrite a chapter's text with repaired paragraph breaks (drops kept formatting). */
+export const fixChapterSpacing = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string; content: string }) =>
+    z.object({ id: z.string().uuid(), content: z.string().max(2_000_000) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("chapters")
+      .update({ content: data.content, content_html: null })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
