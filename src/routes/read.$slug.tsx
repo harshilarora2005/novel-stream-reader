@@ -23,6 +23,7 @@ import {
   deleteChapter,
   updateBookMeta,
   updateChapterMeta,
+  searchBookText,
 } from "@/lib/books.functions";
 import {
   addHighlight,
@@ -83,6 +84,7 @@ function Reader() {
   const saveHl = useServerFn(addHighlight);
   const dropHl = useServerFn(deleteHighlight);
   const fetchBookHls = useServerFn(listBookHighlights);
+  const findText = useServerFn(searchBookText);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -328,11 +330,60 @@ function Reader() {
     window.scrollTo({ top: 0 });
   }
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (q.length < 2) return [];
-    return chapters.filter((c) => c.title.toLowerCase().includes(q)).slice(0, 30);
-  }, [query, chapters]);
+  // Full-text search across every chapter, debounced.
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  const textSearch = useQuery({
+    queryKey: ["book-search", book?.id, debounced],
+    queryFn: () => findText({ data: { bookId: book!.id, q: debounced } }),
+    enabled: Boolean(book && debounced.length >= 2),
+    staleTime: 5 * 60 * 1000,
+  });
+  const matches = textSearch.data ?? [];
+  const [jump, setJump] = useState<string | null>(null);
+
+  // After opening a search result, scroll to and select the first match.
+  useEffect(() => {
+    if (!jump || chapterQuery.isLoading || !chapterQuery.data) return;
+    const id = requestAnimationFrame(() => {
+      const root = document.querySelector("[data-reading-body]");
+      if (!root) return;
+      const needle = jump.toLowerCase();
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = (n.textContent ?? "").toLowerCase().indexOf(needle);
+        if (i < 0) continue;
+        const range = document.createRange();
+        range.setStart(n, i);
+        range.setEnd(n, i + jump.length);
+        const r = range.getBoundingClientRect();
+        window.scrollTo({ top: window.scrollY + r.top - window.innerHeight / 3, behavior: "smooth" });
+        const s = window.getSelection();
+        s?.removeAllRanges();
+        s?.addRange(range);
+        break;
+      }
+      setJump(null);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [jump, chapterQuery.isLoading, chapterQuery.data]);
+
+  const markSnippet = (snip: string) => {
+    const q = debounced.toLowerCase();
+    const i = snip.toLowerCase().indexOf(q);
+    if (i < 0) return snip;
+    return (
+      <>
+        {snip.slice(0, i)}
+        <mark className="rounded-sm bg-pencil-soft px-0.5 text-inherit">{snip.slice(i, i + q.length)}</mark>
+        {snip.slice(i + q.length)}
+      </>
+    );
+  };
+
 
 
   if (!ready || bookQuery.isLoading) return <div className="min-h-screen bg-paper" />;
