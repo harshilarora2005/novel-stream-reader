@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   List,
   Settings,
+  Pencil,
   Search,
   Volume2,
   Square,
@@ -38,6 +39,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
+import { ChapterEditor } from "@/components/ChapterEditor";
 
 export const Route = createFileRoute("/read/$slug")({
   validateSearch: (search: Record<string, unknown>): { ch?: number | undefined } => ({
@@ -321,6 +323,18 @@ function Reader() {
   // Repair broken line breaks: join a paragraph to the next when the
   // sentence clearly carries on, and turn *text* into italics.
   const [fixing, setFixing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  async function saveEdit(paras: string[]) {
+    if (!current || !book) return;
+    setFixing(true);
+    try {
+      await fixChapter({ data: { id: current.id, content: paras.join("\n\n") } });
+      await qc.invalidateQueries({ queryKey: ["chapter", book.id, current.n] });
+      setEditing(false);
+    } finally {
+      setFixing(false);
+    }
+  }
   async function fixSpacing() {
     if (!current || !book) return;
     const text = paragraphs.length ? paragraphs : [];
@@ -715,7 +729,13 @@ function Reader() {
             )}
 
             {!chapterQuery.isLoading && paragraphs.length > 0 && (
-              <div className="mt-10 flex justify-center">
+              <div className="mt-10 flex flex-wrap justify-center gap-2">
+                <button
+                  onClick={() => setEditing(true)}
+                  className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-sans text-xs text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+                >
+                  <Pencil className="size-3.5" /> Edit this chapter
+                </button>
                 <button
                   onClick={fixSpacing}
                   disabled={fixing}
@@ -927,7 +947,19 @@ function Reader() {
         </div>
       )}
 
-      <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ReaderSettings
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onEditChapter={current ? () => { setSettingsOpen(false); setEditing(true); } : undefined}
+      />
+      <ChapterEditor
+        open={editing}
+        title={current?.title ?? ""}
+        paragraphs={paragraphs}
+        saving={fixing}
+        onClose={() => setEditing(false)}
+        onSave={saveEdit}
+      />
     </div>
   );
 }
