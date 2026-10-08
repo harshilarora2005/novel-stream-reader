@@ -849,7 +849,7 @@ function Reader() {
           style={{ left: removing.x, top: removing.y, transform: "translate(-50%, -130%)" }}
         >
           <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 shadow-lg">
-            {''' + COLORS + '''.map((c) => (
+            {COLORS.map((c) => (
               <button
                 key={c}
                 onClick={() => recolor(removing.id, c)}
