@@ -354,36 +354,53 @@ function BookDetail() {
           </aside>
 
           <section className="min-w-0 bg-paper px-4 py-6 sm:px-7 lg:max-h-[calc(100vh-3rem-57px)] lg:overflow-y-auto lg:px-10 lg:py-9">
-            <section aria-labelledby="details-heading">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
-                <div className="min-w-0"><p className="label text-tint">Book details</p><h2 id="details-heading" className="mt-2 font-display text-3xl font-semibold">Shape your edition</h2><p className="mt-1 text-sm text-ink-soft">{totalWords.toLocaleString()} words · edits stay private to your library</p></div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <Button onClick={() => metaMutation.mutate(draft)} disabled={!detailsChanged || metaMutation.isPending} className="h-10"><Save />{metaMutation.isPending ? "Saving" : "Save details"}</Button>
-                  <span className="text-[11px] text-ink-soft">{metaMutation.isSuccess && !detailsChanged ? "Saved" : detailsChanged ? "Unsaved changes" : "Up to date"}</span>
+            <section aria-labelledby="details-heading" className="rounded-[28px] border border-line bg-paper-deep/40 p-4 shadow-[0_1px_0_hsl(0_0%_100%/0.6)_inset] sm:p-6">
+              <div className="flex items-start gap-4">
+                <button type="button" onClick={() => coverInput.current?.click()} aria-label="Change cover" className="group relative h-28 w-20 shrink-0 -rotate-2 overflow-hidden rounded-lg border border-line bg-paper shadow-md transition-transform hover:rotate-0">
+                  {draft.cover ? <img src={draft.cover} alt="" className="size-full object-cover" /> : <span className="grid size-full place-items-center px-2 text-center font-display text-[11px] italic text-ink-soft">{draft.title || "Untitled"}</span>}
+                  <span className="absolute inset-x-0 bottom-0 bg-ink/60 py-1 text-center text-[10px] text-paper opacity-0 transition-opacity group-hover:opacity-100"><Upload className="mx-auto size-3" /></span>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="label text-tint">✿ Book details</p>
+                  <h2 id="details-heading" className="mt-1 truncate font-display text-2xl font-semibold sm:text-3xl">{draft.title || "Shape your edition"}</h2>
+                  <p className="truncate text-sm italic text-ink-soft">by {draft.author || "someone lovely"}</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                    <span className="rounded-full bg-paper px-2.5 py-1 text-ink-soft">{totalWords.toLocaleString()} words</span>
+                    <span className="rounded-full bg-paper px-2.5 py-1 text-ink-soft">{book.progress}% read</span>
+                    {draft.series && <span className="rounded-full bg-paper px-2.5 py-1 text-ink-soft">{draft.series}{draft.volume ? ` · vol. ${draft.volume}` : ""}</span>}
+                  </div>
                 </div>
               </div>
 
-              <form onSubmit={(event) => { event.preventDefault(); if (detailsChanged) metaMutation.mutate(draft); }} className="mt-7 grid min-w-0 gap-4 sm:grid-cols-2">
-                <Field label="Title" className="sm:col-span-2"><Input value={draft.title} onChange={(e) => updateDraft("title", e.target.value)} /></Field>
-                <Field label="Author" className="sm:col-span-2"><Input value={draft.author} onChange={(e) => updateDraft("author", e.target.value)} /></Field>
-                <Field label="Series"><Input value={draft.series} onChange={(e) => updateDraft("series", e.target.value)} placeholder="—" /></Field>
-                <Field label="Volume"><Input value={draft.volume} onChange={(e) => updateDraft("volume", e.target.value)} placeholder="—" /></Field>
+              <form onSubmit={(event) => { event.preventDefault(); if (detailsChanged) metaMutation.mutate(draft); }} className="mt-6 grid min-w-0 gap-4 sm:grid-cols-2">
+                <Field label="Title" className="sm:col-span-2"><Input className="rounded-xl bg-paper" value={draft.title} onChange={(e) => updateDraft("title", e.target.value)} /></Field>
+                <Field label="Author" className="sm:col-span-2"><Input className="rounded-xl bg-paper" value={draft.author} onChange={(e) => updateDraft("author", e.target.value)} /></Field>
+                <Field label="Series"><Input className="rounded-xl bg-paper" value={draft.series} onChange={(e) => updateDraft("series", e.target.value)} placeholder="—" /></Field>
+                <Field label="Volume"><Input className="rounded-xl bg-paper" value={draft.volume} onChange={(e) => updateDraft("volume", e.target.value)} placeholder="—" /></Field>
                 <Field label="Cover" className="sm:col-span-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Input className="min-w-0 flex-1" value={draft.cover.startsWith("data:") ? "Uploaded image" : draft.cover} readOnly={draft.cover.startsWith("data:")} onChange={(e) => updateDraft("cover", e.target.value)} placeholder="https://… or upload" />
+                    <Input className="min-w-0 flex-1 rounded-xl bg-paper" value={draft.cover.startsWith("data:") ? "Uploaded image" : draft.cover} readOnly={draft.cover.startsWith("data:")} onChange={(e) => updateDraft("cover", e.target.value)} placeholder="https://… or upload" />
                     <input ref={coverInput} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { setCoverError(null); updateDraft("cover", await coverFromFile(f)); } catch (err) { setCoverError(err instanceof Error ? err.message : "Upload failed."); } }} />
-                    <Button type="button" variant="outline" size="sm" onClick={() => coverInput.current?.click()}><Upload />Upload</Button>
+                    <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => coverInput.current?.click()}><Upload />Upload</Button>
                     {draft.cover && <Button type="button" variant="ghost" size="sm" aria-label="Remove cover" onClick={() => updateDraft("cover", "")}><X /></Button>}
                   </div>
                   {coverError && <p className="mt-1 text-xs text-destructive">{coverError}</p>}
                 </Field>
-                <Field label="Tags" className="sm:col-span-2"><Input value={draft.tags} onChange={(e) => updateDraft("tags", e.target.value)} placeholder="fantasy, ongoing" /></Field>
+                <Field label="Tags" className="sm:col-span-2">
+                  <Input className="rounded-xl bg-paper" value={draft.tags} onChange={(e) => updateDraft("tags", e.target.value)} placeholder="fantasy, ongoing" />
+                  {draft.tags.trim() && <div className="mt-2 flex flex-wrap gap-1.5">{draft.tags.split(",").map((t) => t.trim()).filter(Boolean).map((t) => <span key={t} className="rounded-full border border-tint/30 bg-tint/10 px-2.5 py-0.5 text-[11px] text-tint">#{t}</span>)}</div>}
+                </Field>
               </form>
 
-              <div className="mt-5 flex flex-wrap gap-2 border-b border-line pb-7">
-                <Button variant="outline" size="sm" onClick={() => setDraft({ ...draft, title: book.scraped_title ?? book.title, author: book.scraped_author ?? book.author, cover: book.scraped_cover_url ?? "" })}><RotateCcw />Scraped details</Button>
-                <Button variant="outline" size="sm" onClick={() => setConfirm(confirm === "book" ? null : "book")} className="text-destructive hover:text-destructive"><Trash2 />{confirm === "book" ? "Cancel" : "Delete book"}</Button>
-                {confirm === "book" && <Button variant="destructive" size="sm" onClick={() => removeBookMutation.mutate()}>Confirm delete</Button>}
+              <div className="sticky bottom-2 z-10 mt-5 flex items-center justify-between gap-3 rounded-full border border-line bg-paper/95 py-1.5 pl-4 pr-1.5 shadow-sm backdrop-blur">
+                <span className="text-xs text-ink-soft">{metaMutation.isSuccess && !detailsChanged ? "Saved ♡" : detailsChanged ? "Unsaved changes" : "All tidy"}</span>
+                <Button onClick={() => metaMutation.mutate(draft)} disabled={!detailsChanged || metaMutation.isPending} className="h-9 rounded-full"><Save />{metaMutation.isPending ? "Saving" : "Save details"}</Button>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setDraft({ ...draft, title: book.scraped_title ?? book.title, author: book.scraped_author ?? book.author, cover: book.scraped_cover_url ?? "" })}><RotateCcw />Restore scraped</Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirm(confirm === "book" ? null : "book")} className="rounded-full text-destructive hover:text-destructive"><Trash2 />{confirm === "book" ? "Cancel" : "Delete book"}</Button>
+                {confirm === "book" && <Button variant="destructive" size="sm" className="rounded-full" onClick={() => removeBookMutation.mutate()}>Confirm delete</Button>}
               </div>
             </section>
 
