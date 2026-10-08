@@ -1,7 +1,7 @@
 import { fonts, setSettings, themes, useSettings } from "@/lib/settings";
-import { X, Palette, Type, AlignJustify, MoveHorizontal } from "lucide-react";
+import { X, Palette, Type, AlignJustify, MoveHorizontal, Pencil } from "lucide-react";
 
-export function ReaderSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ReaderSettings({ open, onClose, onEditChapter }: { open: boolean; onClose: () => void; onEditChapter?: (() => void) | undefined }) {
   const s = useSettings();
 
   return (
@@ -30,6 +30,18 @@ export function ReaderSettings({ open, onClose }: { open: boolean; onClose: () =
         </header>
 
         <div className="flex-1 space-y-8 overflow-y-auto px-5 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {onEditChapter && (
+            <button
+              onClick={onEditChapter}
+              className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover:border-inkline"
+            >
+              <Pencil className="size-4 text-ink-soft" />
+              <span>
+                <span className="block font-sans text-sm text-ink">Edit this chapter</span>
+                <span className="block font-sans text-xs text-ink-soft">Remove lines or words, then save</span>
+              </span>
+            </button>
+          )}
           <section>
             <p className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
               <Palette className="size-4" /> Theme

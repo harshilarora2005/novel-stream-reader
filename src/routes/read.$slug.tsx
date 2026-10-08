@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   List,
   Settings,
+  Pencil,
   Search,
   Volume2,
   Square,
@@ -38,6 +39,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
+import { ChapterEditor } from "@/components/ChapterEditor";
 
 export const Route = createFileRoute("/read/$slug")({
   validateSearch: (search: Record<string, unknown>): { ch?: number | undefined } => ({
@@ -321,6 +323,18 @@ function Reader() {
   // Repair broken line breaks: join a paragraph to the next when the
   // sentence clearly carries on, and turn *text* into italics.
   const [fixing, setFixing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  async function saveEdit(paras: string[]) {
+    if (!current || !book) return;
+    setFixing(true);
+    try {
+      await fixChapter({ data: { id: current.id, content: paras.join("\n\n") } });
+      await qc.invalidateQueries({ queryKey: ["chapter", book.id, current.n] });
+      setEditing(false);
+    } finally {
+      setFixing(false);
+    }
+  }
   async function fixSpacing() {
     if (!current || !book) return;
     const text = paragraphs.length ? paragraphs : [];
@@ -342,35 +356,75 @@ function Reader() {
 
 
 
-  // Restore the exact place in the page when reopening the last-read chapter.
+  // Position is stored as a fraction of *paragraphs* (not pixels), so it
+  // survives font, width and image reflows on phones.
+  const blocks = () => {
+    const body = document.querySelector("[data-reading-body]");
+    return body ? (Array.from(body.children) as HTMLElement[]) : [];
+  };
+  const readPos = () => {
+    const els = blocks();
+    if (!els.length) return 0;
+    const line = window.innerHeight * 0.15;
+    for (let i = 0; i < els.length; i++) {
+      const r = els[i]!.getBoundingClientRect();
+      if (r.bottom > line) {
+        const within = r.height > 0 ? Math.min(1, Math.max(0, (line - r.top) / r.height)) : 0;
+        return Math.min(0.9999, (i + within) / els.length);
+      }
+    }
+    return 0.9999;
+  };
+  const localKey = `marginal-pos:${slug}`;
+
+  // Restore the exact place when reopening the last-read chapter.
   const restored = useRef(false);
+  const posReady = useRef(false);
   useEffect(() => {
     if (restored.current || !book || !current || chapterQuery.isLoading) return;
     restored.current = true;
-    if (current.n !== book.current_chapter || book.scroll_pos <= 0) return;
-    const frac = book.scroll_pos;
-    requestAnimationFrame(() => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      if (max > 0) window.scrollTo({ top: frac * max });
-    });
+    let pos = current.n === book.current_chapter ? book.scroll_pos : 0;
+    try {
+      const l = JSON.parse(localStorage.getItem(localKey) || "null");
+      if (l && l.n === current.n && (!book.last_read_at || l.t >= Date.parse(book.last_read_at) - 5000)) pos = l.pos;
+    } catch { /* ignore */ }
+    if (!(pos > 0)) { posReady.current = true; return; }
+    let tries = 0;
+    const apply = () => {
+      const els = blocks();
+      if (els.length) {
+        const f = pos * els.length;
+        const el = els[Math.min(els.length - 1, Math.floor(f))]!;
+        const r = el.getBoundingClientRect();
+        window.scrollTo({ top: window.scrollY + r.top + r.height * (f % 1) - window.innerHeight * 0.15 });
+      }
+      // Re-apply while fonts/images settle, then allow saving.
+      if (++tries < 8) setTimeout(apply, 150);
+      else posReady.current = true;
+    };
+    requestAnimationFrame(apply);
   }, [book, current, chapterQuery.isLoading]);
 
-  // Track how far down the chapter the reader is, without re-rendering.
+  // Track where the reader is, without re-rendering.
   const scrollFrac = useRef(0);
   useEffect(() => {
     const onScroll = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      scrollFrac.current = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+      if (!posReady.current) return;
+      scrollFrac.current = readPos();
+      if (current) {
+        try { localStorage.setItem(localKey, JSON.stringify({ n: current.n, pos: scrollFrac.current, t: Date.now() })); } catch { /* ignore */ }
+      }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [current?.n, localKey]);
 
   // Save the last chapter opened (not the furthest reached) plus the line
   // you stopped on, so reopening lands exactly where you left off.
   useEffect(() => {
     if (!book || !current) return;
     const push = () => {
+      if (!posReady.current) return;
       void saveMeta({
         data: {
           slug,
@@ -393,11 +447,14 @@ function Reader() {
     }, 1200);
     const beat = setInterval(push, 15000);
     const onLeave = () => push();
+    const onHide = () => { if (document.visibilityState === "hidden") push(); };
     window.addEventListener("pagehide", onLeave);
+    document.addEventListener("visibilitychange", onHide);
     return () => {
       clearTimeout(t);
       clearInterval(beat);
       window.removeEventListener("pagehide", onLeave);
+      document.removeEventListener("visibilitychange", onHide);
       push();
     };
   }, [book?.id, current?.id, index, chapters.length, slug, saveMeta, markChapter, qc]);
@@ -672,7 +729,13 @@ function Reader() {
             )}
 
             {!chapterQuery.isLoading && paragraphs.length > 0 && (
-              <div className="mt-10 flex justify-center">
+              <div className="mt-10 flex flex-wrap justify-center gap-2">
+                <button
+                  onClick={() => setEditing(true)}
+                  className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-sans text-xs text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+                >
+                  <Pencil className="size-3.5" /> Edit this chapter
+                </button>
                 <button
                   onClick={fixSpacing}
                   disabled={fixing}
@@ -884,7 +947,19 @@ function Reader() {
         </div>
       )}
 
-      <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ReaderSettings
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onEditChapter={current ? () => { setSettingsOpen(false); setEditing(true); } : undefined}
+      />
+      <ChapterEditor
+        open={editing}
+        title={current?.title ?? ""}
+        paragraphs={paragraphs}
+        saving={fixing}
+        onClose={() => setEditing(false)}
+        onSave={saveEdit}
+      />
     </div>
   );
 }
