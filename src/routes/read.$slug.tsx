@@ -367,7 +367,7 @@ function Reader() {
     if (!els.length) return 0;
     const line = window.innerHeight * 0.15;
     for (let i = 0; i < els.length; i++) {
-      const r = els[i].getBoundingClientRect();
+      const r = els[i]!.getBoundingClientRect();
       if (r.bottom > line) {
         const within = r.height > 0 ? Math.min(1, Math.max(0, (line - r.top) / r.height)) : 0;
         return Math.min(0.9999, (i + within) / els.length);
@@ -379,7 +379,7 @@ function Reader() {
 
   // Restore the exact place when reopening the last-read chapter.
   const restored = useRef(false);
-  const ready = useRef(false);
+  const posReady = useRef(false);
   useEffect(() => {
     if (restored.current || !book || !current || chapterQuery.isLoading) return;
     restored.current = true;
@@ -388,19 +388,19 @@ function Reader() {
       const l = JSON.parse(localStorage.getItem(localKey) || "null");
       if (l && l.n === current.n && (!book.last_read_at || l.t >= Date.parse(book.last_read_at) - 5000)) pos = l.pos;
     } catch { /* ignore */ }
-    if (!(pos > 0)) { ready.current = true; return; }
+    if (!(pos > 0)) { posReady.current = true; return; }
     let tries = 0;
     const apply = () => {
       const els = blocks();
       if (els.length) {
         const f = pos * els.length;
-        const el = els[Math.min(els.length - 1, Math.floor(f))];
+        const el = els[Math.min(els.length - 1, Math.floor(f))]!;
         const r = el.getBoundingClientRect();
         window.scrollTo({ top: window.scrollY + r.top + r.height * (f % 1) - window.innerHeight * 0.15 });
       }
       // Re-apply while fonts/images settle, then allow saving.
       if (++tries < 8) setTimeout(apply, 150);
-      else ready.current = true;
+      else posReady.current = true;
     };
     requestAnimationFrame(apply);
   }, [book, current, chapterQuery.isLoading]);
@@ -409,7 +409,7 @@ function Reader() {
   const scrollFrac = useRef(0);
   useEffect(() => {
     const onScroll = () => {
-      if (!ready.current) return;
+      if (!posReady.current) return;
       scrollFrac.current = readPos();
       if (current) {
         try { localStorage.setItem(localKey, JSON.stringify({ n: current.n, pos: scrollFrac.current, t: Date.now() })); } catch { /* ignore */ }
@@ -424,7 +424,7 @@ function Reader() {
   useEffect(() => {
     if (!book || !current) return;
     const push = () => {
-      if (!ready.current) return;
+      if (!posReady.current) return;
       void saveMeta({
         data: {
           slug,

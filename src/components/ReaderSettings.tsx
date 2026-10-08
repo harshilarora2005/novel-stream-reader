@@ -1,7 +1,7 @@
 import { fonts, setSettings, themes, useSettings } from "@/lib/settings";
 import { X, Palette, Type, AlignJustify, MoveHorizontal, Pencil } from "lucide-react";
 
-export function ReaderSettings({ open, onClose, onEditChapter }: { open: boolean; onClose: () => void; onEditChapter?: () => void }) {
+export function ReaderSettings({ open, onClose, onEditChapter }: { open: boolean; onClose: () => void; onEditChapter?: (() => void) | undefined }) {
   const s = useSettings();
 
   return (
