@@ -410,6 +410,7 @@ function Reader() {
   useEffect(() => {
     if (!book || !current) return;
     const push = () => {
+      if (!ready.current) return;
       void saveMeta({
         data: {
           slug,
@@ -432,11 +433,14 @@ function Reader() {
     }, 1200);
     const beat = setInterval(push, 15000);
     const onLeave = () => push();
+    const onHide = () => { if (document.visibilityState === "hidden") push(); };
     window.addEventListener("pagehide", onLeave);
+    document.addEventListener("visibilitychange", onHide);
     return () => {
       clearTimeout(t);
       clearInterval(beat);
       window.removeEventListener("pagehide", onLeave);
+      document.removeEventListener("visibilitychange", onHide);
       push();
     };
   }, [book?.id, current?.id, index, chapters.length, slug, saveMeta, markChapter, qc]);
