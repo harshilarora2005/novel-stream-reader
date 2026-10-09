@@ -20,18 +20,23 @@ export type Database = {
           cover_url: string | null
           created_at: string
           current_chapter: number
+          description: string
           id: string
           last_read_at: string | null
           mode: string
           next_url: string | null
           progress: number
+          queue_pos: number | null
+          rating: number
           scraped_author: string | null
           scraped_cover_url: string | null
           scraped_title: string | null
           scroll_pos: number
           series: string | null
+          shelves: string[]
           slug: string
           source_url: string
+          status: string
           tags: string[]
           title: string
           updated_at: string
@@ -44,18 +49,23 @@ export type Database = {
           cover_url?: string | null
           created_at?: string
           current_chapter?: number
+          description?: string
           id?: string
           last_read_at?: string | null
           mode?: string
           next_url?: string | null
           progress?: number
+          queue_pos?: number | null
+          rating?: number
           scraped_author?: string | null
           scraped_cover_url?: string | null
           scraped_title?: string | null
           scroll_pos?: number
           series?: string | null
+          shelves?: string[]
           slug: string
           source_url: string
+          status?: string
           tags?: string[]
           title: string
           updated_at?: string
@@ -68,18 +78,23 @@ export type Database = {
           cover_url?: string | null
           created_at?: string
           current_chapter?: number
+          description?: string
           id?: string
           last_read_at?: string | null
           mode?: string
           next_url?: string | null
           progress?: number
+          queue_pos?: number | null
+          rating?: number
           scraped_author?: string | null
           scraped_cover_url?: string | null
           scraped_title?: string | null
           scroll_pos?: number
           series?: string | null
+          shelves?: string[]
           slug?: string
           source_url?: string
+          status?: string
           tags?: string[]
           title?: string
           updated_at?: string
@@ -244,11 +259,36 @@ export type Database = {
         }
         Relationships: []
       }
+      reading_days: {
+        Row: {
+          day: string
+          seconds: number
+          user_id: string
+          words: number
+        }
+        Insert: {
+          day: string
+          seconds?: number
+          user_id: string
+          words?: number
+        }
+        Update: {
+          day?: string
+          seconds?: number
+          user_id?: string
+          words?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      log_reading: {
+        Args: { p_day: string; p_seconds: number; p_words: number }
+        Returns: undefined
+      }
       move_chapter: {
         Args: { p_id: string; p_target: number }
         Returns: number

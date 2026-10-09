@@ -29,6 +29,13 @@
       "when": 1791364018610,
       "tag": "0003_highlight_color",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791565540354,
+      "tag": "0004_book_status_stats_shelves",
+      "breakpoints": true
     }
   ]
 }
