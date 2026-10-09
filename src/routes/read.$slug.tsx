@@ -39,6 +39,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
+import { useReadingTimer } from "@/lib/use-reading-timer";
 import { ChapterEditor } from "@/components/ChapterEditor";
 
 export const Route = createFileRoute("/read/$slug")({
@@ -88,6 +89,7 @@ function Reader() {
   const dropChapter = useServerFn(deleteChapter);
   const saveMeta = useServerFn(updateBookMeta);
   const markChapter = useServerFn(updateChapterMeta);
+  const timer = useReadingTimer();
   const saveHl = useServerFn(addHighlight);
   const dropHl = useServerFn(deleteHighlight);
   const fetchBookHls = useServerFn(listBookHighlights);
@@ -134,7 +136,7 @@ function Reader() {
   // Warm the neighbouring chapters so turning the page is instant.
   useEffect(() => {
     if (!book || chapters.length === 0) return;
-    const neighbours = [chapters[index + 1], chapters[index - 1]].filter(Boolean);
+    const neighbours = [chapters[index + 1], chapters[index + 2], chapters[index - 1]].filter(Boolean);
     for (const c of neighbours) {
       void qc.prefetchQuery({
         queryKey: ["chapter", book.id, c!.n],
@@ -437,6 +439,8 @@ function Reader() {
       }).catch(() => {});
     };
     const t = setTimeout(() => {
+      const row = chapters[index];
+      if (row && !row.read) timer.addWords(row.words);
       void markChapter({ data: { id: current.id, read: true } })
         .then(() => Promise.all([
           qc.invalidateQueries({ queryKey: ["book", slug] }),
