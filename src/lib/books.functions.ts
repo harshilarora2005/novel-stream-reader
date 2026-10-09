@@ -25,6 +25,11 @@ export type BookRow = {
   scroll_pos: number;
   last_read_at: string | null;
   created_at: string;
+  description: string;
+  rating: number;
+  status: string;
+  shelves: string[];
+  queue_pos: number | null;
   chapter_count?: number;
 };
 
@@ -271,6 +276,11 @@ export const updateBookMeta = createServerFn({ method: "POST" })
           progress: z.number().optional(),
           scroll_pos: z.number().optional(),
           last_read_at: z.string().nullable().optional(),
+          description: z.string().max(5000).optional(),
+          rating: z.number().int().min(0).max(5).optional(),
+          status: z.enum(["reading", "finished", "dropped", "planned"]).optional(),
+          shelves: z.array(z.string().max(60)).max(30).optional(),
+          queue_pos: z.number().int().nullable().optional(),
         }),
       })
       .parse(d),
@@ -503,4 +513,28 @@ export const fixChapterSpacing = createServerFn({ method: "POST" })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+/** Add active reading time (and words finished) to today's tally. */
+export const logReading = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { day: string; seconds: number; words: number }) =>
+    z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), seconds: z.number().int().min(0).max(3600), words: z.number().int().min(0).max(200000) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("log_reading", { p_day: data.day, p_seconds: data.seconds, p_words: data.words });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const getReadingDays = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("reading_days")
+      .select("day,seconds,words")
+      .order("day", { ascending: false })
+      .limit(400);
+    if (error) throw new Error(error.message);
+    return data ?? [];
   });
