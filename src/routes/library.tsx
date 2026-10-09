@@ -22,6 +22,7 @@ import type { FetchLogLine } from "@/lib/fetch-log";
 import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
 import { FetchLog } from "@/components/FetchLog";
+import { ReadingStats } from "@/components/ReadingStats";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,8 @@ function Library() {
   const [liveLog, setLiveLog] = useState<FetchLogLine[]>([]);
   const [range, setRange] = useState({ from: "1", to: "" });
   const [engine, setEngine] = useState<"direct" | "dynamic">("direct");
+  const [shelfTab, setShelfTab] = useState<"ongoing" | "completed">("ongoing");
+  const [shelfFilter, setShelfFilter] = useState<string | null>(null);
   const fetchBooks = useServerFn(listBooks);
   const previewSource = useServerFn(previewSourceUrl);
   const uploadBook = useServerFn(importBookFile);
@@ -164,7 +167,13 @@ function Library() {
     .sort((a, b) => (b.last_read_at ?? "").localeCompare(a.last_read_at ?? ""))
     .slice(0, 2);
   const normalizedQuery = libraryQuery.trim().toLocaleLowerCase();
+  const isDone = (b: BookRow) => b.progress >= 100 || b.status === "finished";
+  const completedCount = books.filter(isDone).length;
+  const upNext = books.filter((b) => b.queue_pos != null).sort((a, b) => (a.queue_pos ?? 0) - (b.queue_pos ?? 0));
+  const allShelves = [...new Set(books.flatMap((b) => b.shelves ?? []))].sort();
   const visibleBooks = books
+    .filter((book) => (shelfTab === "completed" ? isDone(book) : !isDone(book)))
+    .filter((book) => !shelfFilter || (book.shelves ?? []).includes(shelfFilter))
     .filter((book) => {
       if (!normalizedQuery) return true;
       return [book.title, book.author, book.series, book.volume]
@@ -474,6 +483,25 @@ function Library() {
         )}
       </section>
 
+      {books.length > 0 && <ReadingStats finished={completedCount} />}
+
+      {upNext.length > 0 && (
+        <section className="mx-auto max-w-[960px] px-5 py-6 sm:px-8">
+          <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">Up next · {upNext.length}</h2>
+          <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+            {upNext.map((b, i) => (
+              <Link key={b.slug} to="/read/$slug" params={{ slug: b.slug }} className="w-24 shrink-0">
+                <div className="relative">
+                  {b.cover_url ? <img src={b.cover_url} alt="" loading="lazy" className="aspect-[3/4] w-24 rounded-lg object-cover shadow-md" /> : <CoverPlate className="aspect-[3/4] w-24 rounded-lg" />}
+                  <span className="absolute -left-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-tint font-mono text-[10px] text-paper shadow">{i + 1}</span>
+                </div>
+                <p className="mt-1.5 line-clamp-2 text-xs leading-tight">{b.title}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section id="shelf" className="mx-auto max-w-[960px] scroll-mt-6 border-t border-line px-5 py-10 sm:px-8 sm:py-12">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
           <h2 className="min-w-0 font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">The library</h2>
@@ -481,7 +509,20 @@ function Library() {
         </div>
 
         {books.length > 0 && (
-          <div className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="flex rounded-full border border-line p-0.5 text-xs">
+              {([["ongoing", `Ongoing · ${books.length - completedCount}`], ["completed", `Completed · ${completedCount}`]] as const).map(([v, l]) => (
+                <button key={v} type="button" onClick={() => setShelfTab(v)} className={`rounded-full px-3 py-1.5 transition-colors ${shelfTab === v ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"}`}>{l}</button>
+              ))}
+            </div>
+            {allShelves.map((sh) => (
+              <button key={sh} type="button" onClick={() => setShelfFilter(shelfFilter === sh ? null : sh)} className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${shelfFilter === sh ? "border-tint bg-tint/15 text-tint" : "border-line text-ink-soft hover:text-ink"}`}>#{sh}</button>
+            ))}
+          </div>
+        )}
+
+        {books.length > 0 && (
+          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
             <div className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
               <Input value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} placeholder="Search title, author, series…" aria-label="Search your library" className="h-11 bg-paper-deep/30 pl-10 pr-10" />
@@ -508,7 +549,7 @@ function Library() {
           </p>
         ) : visibleBooks.length === 0 ? (
           <div className="mt-5 rounded-xl border border-dashed border-line px-5 py-10 text-center">
-            <p className="text-sm text-ink-soft">No books match “{libraryQuery.trim()}”.</p>
+            <p className="text-sm text-ink-soft">{libraryQuery.trim() ? <>No books match “{libraryQuery.trim()}”.</> : shelfTab === "completed" ? "Nothing finished yet — books at 100% land here." : "No books here."}</p>
             <Button type="button" variant="ghost" size="sm" onClick={() => setLibraryQuery("")} className="mt-3">Clear search</Button>
           </div>
         ) : (
@@ -545,6 +586,10 @@ function Library() {
                       {b.volume ? `${b.volume} · ` : ""}
                       {b.series ?? b.author} · {b.chapter_count ?? 0} chapters
                     </p>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-line"><div className="h-full bg-tint" style={{ width: `${safeProgress(b.progress)}%` }} /></div>
+                      {b.rating > 0 && <span className="font-mono text-[10px] text-pencil">{"★".repeat(b.rating)}</span>}
+                    </div>
                   </div>
                   <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-ink-soft sm:hidden" />
                 </Link>
