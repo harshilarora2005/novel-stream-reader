@@ -74,6 +74,10 @@ type DetailsDraft = {
   volume: string;
   cover: string;
   tags: string;
+  description: string;
+  rating: number;
+  status: string;
+  shelves: string;
 };
 
 function BookDetail() {
@@ -138,6 +142,10 @@ function BookDetail() {
       volume: b.volume ?? "",
       cover: b.cover_url ?? "",
       tags: b.tags.join(", "),
+      description: b.description ?? "",
+      rating: b.rating ?? 0,
+      status: b.status ?? "reading",
+      shelves: (b.shelves ?? []).join(", "),
     };
     setDraft(next);
     setSavedDraft(next);
@@ -166,6 +174,10 @@ function BookDetail() {
             volume: next.volume.trim() || null,
             cover_url: next.cover.trim() || null,
             tags: next.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+            description: next.description.trim(),
+            rating: next.rating,
+            status: next.status as "reading" | "finished" | "dropped" | "planned",
+            shelves: next.shelves.split(",").map((x) => x.trim()).filter(Boolean),
           },
         },
       }),
@@ -321,6 +333,10 @@ function BookDetail() {
     </div>
   );
 
+  const queueMutation = useMutation({
+    mutationFn: (on: boolean) => saveMeta({ data: { slug, patch: { queue_pos: on ? Math.floor(Date.now() / 1000) : null } } }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["book", slug] }), qc.invalidateQueries({ queryKey: ["books"] })]),
+  });
   const updateDraft = (key: keyof DetailsDraft, value: string) => setDraft((current) => current ? { ...current, [key]: value } : current);
 
   return (
@@ -390,6 +406,26 @@ function BookDetail() {
                   <Input className="rounded-xl bg-paper" value={draft.tags} onChange={(e) => updateDraft("tags", e.target.value)} placeholder="fantasy, ongoing" />
                   {draft.tags.trim() && <div className="mt-2 flex flex-wrap gap-1.5">{draft.tags.split(",").map((t) => t.trim()).filter(Boolean).map((t) => <span key={t} className="rounded-full border border-tint/30 bg-tint/10 px-2.5 py-0.5 text-[11px] text-tint">#{t}</span>)}</div>}
                 </Field>
+                <Field label="Description" className="sm:col-span-2">
+                  <textarea value={draft.description} onChange={(e) => updateDraft("description", e.target.value)} rows={4} placeholder="A little summary, in your words…" className="w-full rounded-xl border border-input bg-paper px-3 py-2 text-sm leading-relaxed text-ink outline-none focus:ring-1 focus:ring-ring" />
+                </Field>
+                <Field label="Status" className="sm:col-span-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {([["reading", "Reading"], ["planned", "Plan to read"], ["finished", "Finished"], ["dropped", "Dropped"]] as const).map(([v, l]) => (
+                      <button key={v} type="button" onClick={() => updateDraft("status", v)} className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${draft.status === v ? "border-tint bg-tint text-paper" : "border-line text-ink-soft hover:text-ink"}`}>{l}</button>
+                    ))}
+                  </div>
+                </Field>
+                <Field label="Your rating">
+                  <div className="flex gap-1" role="radiogroup" aria-label="Rating">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => setDraft({ ...draft, rating: draft.rating === n ? 0 : n })} className="p-0.5">
+                        <Star className={`size-6 transition-colors ${n <= draft.rating ? "fill-pencil text-pencil" : "text-line"}`} />
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                <Field label="Shelves"><Input className="rounded-xl bg-paper" value={draft.shelves} onChange={(e) => updateDraft("shelves", e.target.value)} placeholder="favourites, rainy day" /></Field>
               </form>
 
               <div className="sticky bottom-2 z-10 mt-5 flex items-center justify-between gap-3 rounded-full border border-line bg-paper/95 py-1.5 pl-4 pr-1.5 shadow-sm backdrop-blur">
@@ -398,6 +434,7 @@ function BookDetail() {
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant={book.queue_pos ? "default" : "outline"} size="sm" className="rounded-full" disabled={queueMutation.isPending} onClick={() => queueMutation.mutate(!book.queue_pos)}><ListPlus />{book.queue_pos ? "In Up next" : "Add to Up next"}</Button>
                 <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setDraft({ ...draft, title: book.scraped_title ?? book.title, author: book.scraped_author ?? book.author, cover: book.scraped_cover_url ?? "" })}><RotateCcw />Restore scraped</Button>
                 <Button variant="ghost" size="sm" onClick={() => setConfirm(confirm === "book" ? null : "book")} className="rounded-full text-destructive hover:text-destructive"><Trash2 />{confirm === "book" ? "Cancel" : "Delete book"}</Button>
                 {confirm === "book" && <Button variant="destructive" size="sm" className="rounded-full" onClick={() => removeBookMutation.mutate()}>Confirm delete</Button>}
