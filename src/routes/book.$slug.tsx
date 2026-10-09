@@ -18,6 +18,8 @@ import {
   Save,
   Search,
   Trash2,
+  Star,
+  ListPlus,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { coverFromFile } from "@/lib/cover-image";
