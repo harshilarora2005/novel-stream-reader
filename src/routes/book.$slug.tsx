@@ -164,6 +164,10 @@ function BookDetail() {
   const [coverError, setCoverError] = useState<string | null>(null);
   const detailsChanged = JSON.stringify(draft) !== JSON.stringify(savedDraft);
 
+  const queueMutation = useMutation({
+    mutationFn: (on: boolean) => saveMeta({ data: { slug, patch: { queue_pos: on ? Math.floor(Date.now() / 1000) : null } } }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["book", slug] }), qc.invalidateQueries({ queryKey: ["books"] })]),
+  });
   const metaMutation = useMutation({
     mutationFn: (next: DetailsDraft) =>
       saveMeta({
@@ -335,10 +339,6 @@ function BookDetail() {
     </div>
   );
 
-  const queueMutation = useMutation({
-    mutationFn: (on: boolean) => saveMeta({ data: { slug, patch: { queue_pos: on ? Math.floor(Date.now() / 1000) : null } } }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["book", slug] }), qc.invalidateQueries({ queryKey: ["books"] })]),
-  });
   const updateDraft = (key: keyof DetailsDraft, value: string) => setDraft((current) => current ? { ...current, [key]: value } : current);
 
   return (
