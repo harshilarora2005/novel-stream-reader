@@ -6,10 +6,7 @@ import {
   ArrowLeft,
   List,
   Settings,
-  Pencil,
   Search,
-  Volume2,
-  Square,
   ChevronLeft,
   ChevronRight,
   Trash2,
@@ -19,7 +16,6 @@ import {
   Highlighter,
   Copy,
   BookA,
-  Wand2,
 } from "lucide-react";
 import {
   getBook,
@@ -79,7 +75,6 @@ function Reader() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const [speaking, setSpeaking] = useState(false);
   const [sel, setSel] = useState<{ x: number; y: number; text: string } | null>(null);
   const [removing, setRemoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const started = useRef(false);
