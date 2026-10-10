@@ -12,8 +12,10 @@
 - [x] Offline reading (save books to device)
 - [x] Faster first open + faster auto sign-in
 - [x] Overhaul the mobile library and separate crowded navigation
-- [ ] Reading stats
-- [ ] Novel description field
-- [ ] Reading queue
+- [x] Reading stats
+- [x] Description, rating, status
+- [x] Shelves + Up next queue
+- [x] Ongoing / Completed library sections
+- [x] Preload next chapters
 - [ ] Bulk book actions
 - [ ] Import activity history
