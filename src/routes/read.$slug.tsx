@@ -463,31 +463,7 @@ function Reader() {
     };
   }, [book?.id, current?.id, index, chapters.length, slug, saveMeta, markChapter, qc]);
 
-  // Stop speech whenever the chapter changes or the view unmounts.
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
-    };
-  }, []);
-
-  function toggleSpeech() {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    const utter = new SpeechSynthesisUtterance(paragraphs.join("\n\n"));
-    utter.onend = () => setSpeaking(false);
-    utter.rate = 1;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utter);
-    setSpeaking(true);
-  }
-
   function go(next: number) {
-    window.speechSynthesis?.cancel();
-    setSpeaking(false);
     setSel(null);
     setRemoving(null);
     setIndex(next);
@@ -599,13 +575,6 @@ function Reader() {
               className="grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper-deep hover:text-ink"
             >
               <Search className="size-5" />
-            </button>
-            <button
-              onClick={toggleSpeech}
-              aria-label={speaking ? "Stop reading aloud" : "Read aloud"}
-              className="grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper-deep hover:text-ink"
-            >
-              {speaking ? <Square className="size-4" /> : <Volume2 className="size-5" />}
             </button>
             <button
               onClick={() => setSettingsOpen(true)}
@@ -732,23 +701,6 @@ function Reader() {
               ))
             )}
 
-            {!chapterQuery.isLoading && paragraphs.length > 0 && (
-              <div className="mt-10 flex flex-wrap justify-center gap-2">
-                <button
-                  onClick={() => setEditing(true)}
-                  className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-sans text-xs text-ink-soft transition-colors hover:border-inkline hover:text-ink"
-                >
-                  <Pencil className="size-3.5" /> Edit this chapter
-                </button>
-                <button
-                  onClick={fixSpacing}
-                  disabled={fixing}
-                  className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-sans text-xs text-ink-soft transition-colors hover:border-inkline hover:text-ink disabled:opacity-50"
-                >
-                  <Wand2 className="size-3.5" /> {fixing ? "Fixing…" : "Fix broken spacing in this chapter"}
-                </button>
-              </div>
-            )}
             {!chapterQuery.isLoading && (
               <p className="mt-12 text-center font-display text-lg italic text-ink-soft">
                 {index >= chapters.length - 1 ? "— the end, for now —" : "· · ·"}
@@ -955,6 +907,8 @@ function Reader() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onEditChapter={current ? () => { setSettingsOpen(false); setEditing(true); } : undefined}
+        onFixSpacing={current ? () => { setSettingsOpen(false); void fixSpacing(); } : undefined}
+        fixing={fixing}
       />
       <ChapterEditor
         open={editing}
