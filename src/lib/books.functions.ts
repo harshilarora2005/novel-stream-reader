@@ -277,7 +277,7 @@ export const updateBookMeta = createServerFn({ method: "POST" })
           scroll_pos: z.number().optional(),
           last_read_at: z.string().nullable().optional(),
           description: z.string().max(5000).optional(),
-          rating: z.number().int().min(0).max(5).optional(),
+          rating: z.number().min(0).max(5).multipleOf(0.5).optional(),
           status: z.enum(["reading", "finished", "dropped", "planned"]).optional(),
           shelves: z.array(z.string().max(60)).max(30).optional(),
           queue_pos: z.number().int().nullable().optional(),
