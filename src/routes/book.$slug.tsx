@@ -419,12 +419,29 @@ function BookDetail() {
                   </div>
                 </Field>
                 <Field label="Your rating">
-                  <div className="flex gap-1" role="radiogroup" aria-label="Rating">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => setDraft({ ...draft, rating: draft.rating === n ? 0 : n })} className="p-0.5">
-                        <Star className={`size-6 transition-colors ${n <= draft.rating ? "fill-pencil text-pencil" : "text-line"}`} />
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-1" role="radiogroup" aria-label="Rating">
+                    {[1, 2, 3, 4, 5].map((n) => {
+                      const fill = Math.min(Math.max(draft.rating - (n - 1), 0), 1);
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-label={`${n} star${n > 1 ? "s" : ""} — tap left half for a half star`}
+                          onClick={(e) => {
+                            const half = e.nativeEvent.offsetX < e.currentTarget.offsetWidth / 2;
+                            const v = n - (half ? 0.5 : 0);
+                            setDraft({ ...draft, rating: draft.rating === v ? 0 : v });
+                          }}
+                          className="relative p-0.5"
+                        >
+                          <Star className="size-6 text-line transition-colors" />
+                          <span className="absolute inset-0.5 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+                            <Star className="size-6 fill-pencil text-pencil" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {draft.rating > 0 && <span className="ml-1 font-mono text-[11px] text-ink-soft">{draft.rating}</span>}
                   </div>
                 </Field>
                 <Field label="Shelves"><Input className="rounded-xl bg-paper" value={draft.shelves} onChange={(e) => updateDraft("shelves", e.target.value)} placeholder="favourites, rainy day" /></Field>

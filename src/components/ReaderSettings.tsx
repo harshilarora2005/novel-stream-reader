@@ -1,7 +1,7 @@
 import { fonts, setSettings, themes, useSettings } from "@/lib/settings";
-import { X, Palette, Type, AlignJustify, MoveHorizontal, Pencil } from "lucide-react";
+import { X, Palette, Type, AlignJustify, MoveHorizontal, Pencil, Wand2 } from "lucide-react";
 
-export function ReaderSettings({ open, onClose, onEditChapter }: { open: boolean; onClose: () => void; onEditChapter?: (() => void) | undefined }) {
+export function ReaderSettings({ open, onClose, onEditChapter, onFixSpacing, fixing }: { open: boolean; onClose: () => void; onEditChapter?: (() => void) | undefined; onFixSpacing?: (() => void) | undefined; fixing?: boolean }) {
   const s = useSettings();
 
   return (
@@ -39,6 +39,19 @@ export function ReaderSettings({ open, onClose, onEditChapter }: { open: boolean
               <span>
                 <span className="block font-sans text-sm text-ink">Edit this chapter</span>
                 <span className="block font-sans text-xs text-ink-soft">Remove lines or words, then save</span>
+              </span>
+            </button>
+          )}
+          {onFixSpacing && (
+            <button
+              onClick={onFixSpacing}
+              disabled={fixing}
+              className="mt-2 flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover:border-inkline disabled:opacity-50"
+            >
+              <Wand2 className="size-4 text-ink-soft" />
+              <span>
+                <span className="block font-sans text-sm text-ink">{fixing ? "Fixing…" : "Fix broken spacing"}</span>
+                <span className="block font-sans text-xs text-ink-soft">Rejoin sentences split across lines</span>
               </span>
             </button>
           )}

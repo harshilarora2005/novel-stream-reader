@@ -588,7 +588,7 @@ function Library() {
                     </p>
                     <div className="mt-1.5 flex items-center gap-2">
                       <div className="h-1 flex-1 overflow-hidden rounded-full bg-line"><div className="h-full bg-tint" style={{ width: `${safeProgress(b.progress)}%` }} /></div>
-                      {b.rating > 0 && <span className="font-mono text-[10px] text-pencil">{"★".repeat(b.rating)}</span>}
+                      {b.rating > 0 && <span className="font-mono text-[10px] text-pencil">{"★".repeat(Math.floor(b.rating))}{b.rating % 1 ? "½" : ""}</span>}
                     </div>
                   </div>
                   <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-ink-soft sm:hidden" />
