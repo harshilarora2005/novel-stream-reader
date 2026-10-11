@@ -295,7 +295,7 @@ function Library() {
           </p>
         )}
 
-        <div className="mt-6 rounded-2xl border border-dashed border-line bg-paper-deep/30 p-5 transition-colors hover:bg-paper-deep/50 sm:p-6">
+        <div className="mt-6 min-w-0 rounded-2xl border border-dashed border-line bg-paper-deep/30 p-5 transition-colors hover:bg-paper-deep/50 sm:p-6">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-4">
             <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-paper-deep">
               <Upload aria-hidden="true" className="size-4 text-tint" />
@@ -327,9 +327,12 @@ function Library() {
             </p>
           )}
           {uploader.data && (
-            <Button asChild size="sm" className="mt-3">
+            <Button asChild size="sm" className="mt-3 grid h-auto min-h-10 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 whitespace-normal py-3 text-left">
               <Link to="/book/$slug" params={{ slug: uploader.data.slug }}>
-                Open {uploader.data.title || "the new book"} · {uploader.data.chapters} chapters{" "}
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="block">Open {uploader.data.title || "the new book"}</span>
+                  <span className="mt-1 block text-xs font-normal">{uploader.data.chapters} chapters</span>
+                </span>
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
@@ -404,9 +407,10 @@ function Library() {
         )}
         <FetchLog lines={liveLog} title="Import log" />
         {importer.data && (
-          <Button asChild size="sm" className="mt-3">
+          <Button asChild size="sm" className="mt-3 grid h-auto min-h-10 max-w-full grid-cols-[minmax(0,1fr)_auto] gap-3 whitespace-normal py-3 text-left">
             <Link to="/book/$slug" params={{ slug: importer.data.slug }}>
-              Open the new book · {importer.data.chapters} chapters <ArrowRight aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">Open the new book · {importer.data.chapters} chapters</span>
+              <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
         )}
