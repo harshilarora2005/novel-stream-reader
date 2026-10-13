@@ -309,7 +309,7 @@ export const updateChapterMeta = createServerFn({ method: "POST" })
     z.object({ id: z.string(), title: z.string().optional(), read: z.boolean().optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const patch: Record<string, unknown> = {};
+    const patch: { progress: number; updated_at: string; current_chapter?: number; last_read_at?: string; scroll_pos?: number } = {};
     if (data.title !== undefined) patch['title'] = data.title;
     if (data.read !== undefined) patch['read'] = data.read;
     const { error } = await context.supabase
@@ -358,7 +358,7 @@ async function closeUpAfterDelete(sb: any, bookId: string, deletedNs: number[]) 
     sb.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", bookId).eq("read", true),
   ]);
   const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
-  const patch: Record<string, unknown> = { progress, updated_at: new Date().toISOString() };
+  const patch: { progress: number; updated_at: string; current_chapter?: number; last_read_at?: string; scroll_pos?: number } = { progress, updated_at: new Date().toISOString() };
   if (book) {
     const cur = book.current_chapter as number;
     const removedSelf = deletedNs.includes(cur);
