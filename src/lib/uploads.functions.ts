@@ -87,6 +87,8 @@ export const importBookFile = createServerFn({ method: "POST" })
         author: parsed.author,
         scraped_title: parsed.title || fallbackTitle,
         scraped_author: parsed.author,
+        cover_url: parsed.cover ?? null,
+        scraped_cover_url: parsed.cover ?? null,
         source_url: `upload://${data.name}`,
         mode: "upload",
         next_url: null,

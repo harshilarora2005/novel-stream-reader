@@ -339,29 +339,51 @@ export const updateChapterMeta = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Chapter numbers close up after a delete, so move the saved reading spot with them. */
+async function deletedNumbers(sb: any, ids: string[]) {
+  const ns: number[] = [];
+  let bookId: string | null = null;
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await sb.from("chapters").select("n,book_id").in("id", ids.slice(i, i + 200));
+    for (const r of data ?? []) { ns.push(r.n); bookId = r.book_id; }
+  }
+  return { ns, bookId };
+}
+
+async function closeUpAfterDelete(sb: any, bookId: string, deletedNs: number[]) {
+  const { data: book } = await sb.from("books").select("current_chapter,scroll_pos").eq("id", bookId).maybeSingle();
+  await sb.rpc("renumber_chapters", { p_book_id: bookId });
+  const [{ count: total }, { count: read }] = await Promise.all([
+    sb.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", bookId),
+    sb.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", bookId).eq("read", true),
+  ]);
+  const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
+  const patch: { progress: number; updated_at: string; current_chapter?: number; last_read_at?: string; scroll_pos?: number } = { progress, updated_at: new Date().toISOString() };
+  if (book) {
+    const cur = book.current_chapter as number;
+    const removedSelf = deletedNs.includes(cur);
+    const before = deletedNs.filter((n) => n < cur).length;
+    let next = Math.max(1, cur - before);
+    if (total) next = Math.min(next, total);
+    if (next !== cur || removedSelf) {
+      patch.current_chapter = next;
+      patch.last_read_at = new Date().toISOString();
+      if (removedSelf) patch.scroll_pos = 0;
+    }
+  }
+  const { error } = await sb.from("books").update(patch as never).eq("id", bookId);
+  if (error) throw new Error(error.message);
+}
+
 export const deleteChapter = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => z.object({ id: z.string() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: chapter } = await context.supabase
-      .from("chapters")
-      .select("book_id")
-      .eq("id", data.id)
-      .maybeSingle();
+    const { ns, bookId } = await deletedNumbers(context.supabase, [data.id]);
+    await context.supabase.from("highlights").delete().eq("chapter_id", data.id);
     const { error } = await context.supabase.from("chapters").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
-    if (chapter) {
-      const [{ count: total }, { count: read }] = await Promise.all([
-        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", chapter.book_id),
-        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", chapter.book_id).eq("read", true),
-      ]);
-      const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
-      const { error: progressError } = await context.supabase
-        .from("books")
-        .update({ progress, updated_at: new Date().toISOString() })
-        .eq("id", chapter.book_id);
-      if (progressError) throw new Error(progressError.message);
-    }
+    if (bookId) await closeUpAfterDelete(context.supabase, bookId, ns);
     return { ok: true };
   });
 
@@ -447,6 +469,7 @@ export const deleteChapters = createServerFn({ method: "POST" })
     z.object({ slug: z.string(), ids: z.array(z.string()).min(1).max(10000) }).parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { ns } = await deletedNumbers(context.supabase, data.ids);
     for (let i = 0; i < data.ids.length; i += 200) {
       const chunk = data.ids.slice(i, i + 200);
       await context.supabase.from("highlights").delete().in("chapter_id", chunk);
@@ -454,19 +477,7 @@ export const deleteChapters = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     }
     const { data: book } = await context.supabase.from("books").select("id").eq("slug", data.slug).maybeSingle();
-    if (book) {
-      await context.supabase.rpc("renumber_chapters", { p_book_id: book.id });
-      const [{ count: total }, { count: read }] = await Promise.all([
-        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", book.id),
-        context.supabase.from("chapters").select("id", { count: "exact", head: true }).eq("book_id", book.id).eq("read", true),
-      ]);
-      const progress = total ? Math.round(((read ?? 0) / total) * 100) : 0;
-      const { error: progressError } = await context.supabase
-        .from("books")
-        .update({ progress, updated_at: new Date().toISOString() })
-        .eq("id", book.id);
-      if (progressError) throw new Error(progressError.message);
-    }
+    if (book) await closeUpAfterDelete(context.supabase, book.id, ns);
     return { ok: true, deleted: data.ids.length };
   });
 

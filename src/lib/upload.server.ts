@@ -6,10 +6,11 @@ export type UploadedBook = {
   title: string;
   author: string;
   chapters: UploadedChapter[];
+  cover?: string | null;
 };
 
 const KEEP = new Set([
-  "P","BR","EM","I","STRONG","B","U","S","BLOCKQUOTE","HR","H2","H3","H4","UL","OL","LI","SUP","SUB","SMALL",
+  "P","BR","IMG","EM","I","STRONG","B","U","S","BLOCKQUOTE","HR","H2","H3","H4","UL","OL","LI","SUP","SUB","SMALL",
 ]);
 
 function clean(text: string): string[] {
@@ -24,17 +25,36 @@ function countWords(paragraphs: string[]) {
 }
 
 /** Keep simple formatting from an EPUB chapter, drop everything else. */
-function tidyHtml(fragment: string): string {
+function tidyHtml(fragment: string, img?: (src: string) => string | null): string {
   const { document } = parseHTML(`<div id="root">${fragment}</div>`);
   const root = document.getElementById("root");
   if (!root) return "";
-  root.querySelectorAll("script,style,nav,svg,img,image,a[epub\\:type]").forEach((el) => el.remove());
+  // SVG-wrapped pictures (common for covers/illustrations) become plain images.
+  root.querySelectorAll("svg").forEach((svg) => {
+    const im = svg.querySelector("image");
+    const href = im?.getAttribute("xlink:href") || im?.getAttribute("href");
+    if (href && img) {
+      const tag = svg.ownerDocument.createElement("img");
+      tag.setAttribute("src", href);
+      svg.replaceWith(tag);
+    } else svg.remove();
+  });
+  root.querySelectorAll("script,style,nav,svg,image,a[epub\\:type]").forEach((el) => el.remove());
+  root.querySelectorAll("img").forEach((el) => {
+    const data = img ? img(el.getAttribute("src") || "") : null;
+    if (!data) { el.remove(); return; }
+    const alt = el.getAttribute("alt") || "";
+    for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    el.setAttribute("src", data);
+    el.setAttribute("alt", alt);
+  });
   const walk = (el: Element) => {
     for (const child of [...el.children]) walk(child as Element);
     if (!KEEP.has(el.tagName.toUpperCase())) {
       el.replaceWith(...[...el.childNodes]);
       return;
     }
+    if (el.tagName.toUpperCase() === "IMG") return;
     for (const attr of [...el.attributes]) el.removeAttribute(attr.name);
   };
   for (const child of [...root.children]) walk(child as Element);
@@ -119,6 +139,48 @@ export function parseEpub(bytes: Uint8Array, fallbackTitle: string): UploadedBoo
     .map((href) => resolveEntry(names, base, href))
     .filter((n): n is string => Boolean(n));
 
+  const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
+  const MAX_IMG = 1_500_000;
+  const cache = new Map<string, string | null>();
+  const toData = (entry: string | null): string | null => {
+    if (!entry) return null;
+    if (cache.has(entry)) return cache.get(entry)!;
+    const bytes = files[entry];
+    const mime = MIME[(entry.split(".").pop() ?? "").toLowerCase()];
+    let out: string | null = null;
+    if (bytes && mime && bytes.length <= MAX_IMG) {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      out = `data:${mime};base64,${btoa(bin)}`;
+    }
+    cache.set(entry, out);
+    return out;
+  };
+  const imgFor = (docName: string) => (src: string) => {
+    if (!src || src.startsWith("data:")) return src || null;
+    const dir = docName.includes("/") ? docName.slice(0, docName.lastIndexOf("/") + 1) : "";
+    const parts = (dir + decodeURIComponent(src.split("#")[0]!)).split("/");
+    const stack: string[] = [];
+    for (const part of parts) { if (part === "..") stack.pop(); else if (part && part !== ".") stack.push(part); }
+    const joined = stack.join("/");
+    return toData(names.includes(joined) ? joined : resolveEntry(names, base, src));
+  };
+
+  // Cover: EPUB3 "cover-image" item, or EPUB2 <meta name="cover">.
+  let coverHref: string | null = null;
+  for (const item of [...document.querySelectorAll("item")]) {
+    if ((item.getAttribute("properties") ?? "").includes("cover-image")) coverHref = item.getAttribute("href");
+  }
+  if (!coverHref) {
+    const id = document.querySelector('meta[name="cover"]')?.getAttribute("content");
+    if (id) coverHref = manifest.get(id) ?? null;
+  }
+  if (!coverHref) {
+    const guess = names.find((n) => /cover\.(jpe?g|png|webp|gif)$/i.test(n));
+    if (guess) coverHref = guess.startsWith(base) ? guess.slice(base.length) : guess;
+  }
+  let cover = coverHref ? toData(resolveEntry(names, base, coverHref)) : null;
+
   const tocTitles = readEpubToc(names, read, document, manifest, base);
 
   const chapters: UploadedChapter[] = [];
@@ -128,18 +190,24 @@ export function parseEpub(bytes: Uint8Array, fallbackTitle: string): UploadedBoo
     const body = page.document.querySelector("body");
     if (!body) continue;
     const heading = body.querySelector("h1,h2,h3")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const html = tidyHtml(body.innerHTML || "");
+    const html = tidyHtml(body.innerHTML || "", imgFor(name));
+    const pics = (html.match(/<img /g) ?? []).length;
     // Put breaks after block elements so paragraphs don't run together.
     body
       .querySelectorAll("p,div,h1,h2,h3,h4,h5,h6,li,blockquote,br,tr")
       .forEach((el) => el.after(page.document.createTextNode("\n")));
     const paragraphs = clean(body.textContent ?? "");
     const words = countWords(paragraphs);
-    if (words < 40) continue; // covers, title pages, colophon
+    if (words < 40) {
+      if (!pics) continue; // title pages, colophon
+      const first = html.match(/src="([^"]+)"/)?.[1] ?? null;
+      // The first picture-only page is the cover; later ones are illustrations.
+      if (chapters.length === 0 && (!cover || first === cover)) { cover = cover ?? first; continue; }
+    }
     const tocTitle = tocTitles.get(name);
     const useHeading = heading && heading.length < 150 && heading !== title;
     chapters.push({
-      title: tocTitle || (useHeading ? heading : "") || `Chapter ${chapters.length + 1}`,
+      title: tocTitle || (useHeading ? heading : "") || (words < 40 ? "Illustration" : `Chapter ${chapters.length + 1}`),
       paragraphs,
       html,
       words,
@@ -147,7 +215,7 @@ export function parseEpub(bytes: Uint8Array, fallbackTitle: string): UploadedBoo
   }
 
   if (chapters.length === 0) throw new Error("No readable chapters were found in that EPUB.");
-  return { title, author, chapters };
+  return { title, author, chapters, cover };
 }
 
 /** Chapter names from the EPUB's own contents list (nav.xhtml or toc.ncx). */
