@@ -21,6 +21,8 @@ const MIN_WORDS = 0;
 const CHAIN_PASS_SIZE = 20;
 /** How many unreadable pages in a row before we accept the chain has ended. */
 const MAX_MISSES = 4;
+/** Stop a pass well before the hosting request time limit; the next pass resumes. */
+const TIME_BUDGET_MS = 25_000;
 
 /** Small jitter avoids bursty traffic without making long books painfully slow. */
 function pause() {
@@ -145,7 +147,8 @@ export async function runImport(
     const seen = new Set([first.finalUrl]);
     const cap = Math.min(input.to ?? Number.MAX_SAFE_INTEGER, CHAIN_PASS_SIZE);
     let misses = 0;
-    while (cursor && !seen.has(cursor) && collected.length < cap) {
+    const t0 = Date.now();
+    while (cursor && !seen.has(cursor) && collected.length < cap && Date.now() - t0 < TIME_BUDGET_MS) {
       const current: string = cursor;
       seen.add(current);
       await pause();
@@ -310,7 +313,8 @@ export async function runFetchMore(
   if (cursor) {
     log("info", `Following chapter links from ${host(cursor)} (up to ${limit})`);
     let misses = 0;
-    while (cursor && !seen.has(cursor) && added < limit) {
+    const t0 = Date.now();
+    while (cursor && !seen.has(cursor) && added < limit && Date.now() - t0 < TIME_BUDGET_MS) {
       const current: string = cursor;
       seen.add(current);
       try {
@@ -319,6 +323,8 @@ export async function runFetchMore(
         await save(ex);
         misses = 0;
         cursor = findNextLink(page.html, page.finalUrl);
+        // Checkpoint after every chapter so a cut-off pass resumes from here.
+        await sb.from("books").update({ next_url: cursor, updating: Boolean(cursor) } as never).eq("id", book.id);
       } catch {
         misses += 1;
         const guess: string | null = guessNext(current);

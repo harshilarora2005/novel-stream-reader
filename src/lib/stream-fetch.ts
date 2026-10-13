@@ -86,6 +86,23 @@ export async function runStreamed<T>(
   return result;
 }
 
+/** A pass can be cut off by the host; chapters are checkpointed, so just retry it. */
+async function pass(
+  body: StreamBody,
+  report: (line: FetchLogLine) => void,
+): Promise<MoreResult> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runStreamed<MoreResult>(body, report);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (attempt >= 3 || /sign in|not found/i.test(msg)) throw e;
+      report({ ms: 0, kind: "warn", msg: `Pass was cut off · resuming from the last saved chapter (${attempt}/3)` });
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
+
 /**
  * Long chapter chains run as separate, saved passes. A fresh request avoids
  * host/runtime cut-offs, while the pause between passes is gentler than
@@ -105,13 +122,13 @@ export async function runResumableImport(
   while (next && chapters < MAX_CHAPTERS) {
     report({ ms: 0, kind: "info", msg: `Saved checkpoint · starting a fresh pass from chapter ${chapters + 1}` });
     await coolDown();
-    const pass = await runStreamed<MoreResult>(
+    const p = await pass(
       { action: "more", slug: first.slug, limit: PASS_SIZE, ...(body.engine ? { engine: body.engine } : {}) },
       report,
     );
-    chapters += pass.added;
-    next = pass.next;
-    if (pass.added === 0) {
+    chapters += p.added;
+    next = p.next;
+    if (p.added === 0) {
       report({ ms: 0, kind: "warn", msg: "Paused after a pass made no progress · Fetch newer chapters will resume here" });
       break;
     }
@@ -129,13 +146,10 @@ export async function runResumableMore(
   let added = 0;
   let next: boolean = true;
   while (next && added < MAX_CHAPTERS) {
-    const pass = await runStreamed<MoreResult>(
-      { action: "more", slug, limit: PASS_SIZE, engine },
-      report,
-    );
-    added += pass.added;
-    next = pass.next;
-    if (!next || pass.added === 0) break;
+    const p = await pass({ action: "more", slug, limit: PASS_SIZE, engine }, report);
+    added += p.added;
+    next = p.next;
+    if (!next || p.added === 0) break;
     report({ ms: 0, kind: "info", msg: `Saved checkpoint · starting a fresh pass (${added} added so far)` });
     await coolDown();
   }
