@@ -309,7 +309,7 @@ export const updateChapterMeta = createServerFn({ method: "POST" })
     z.object({ id: z.string(), title: z.string().optional(), read: z.boolean().optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const patch: { progress: number; updated_at: string; current_chapter?: number; last_read_at?: string; scroll_pos?: number } = {};
+    const patch: Record<string, unknown> = {};
     if (data.title !== undefined) patch['title'] = data.title;
     if (data.read !== undefined) patch['read'] = data.read;
     const { error } = await context.supabase
