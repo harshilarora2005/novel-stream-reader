@@ -326,7 +326,7 @@ function BookDetail() {
     } finally { setBusyExport(null); }
   }
 
-  if (!ready || q.isLoading) return <main className="min-h-screen bg-paper" />;
+  if (!ready || q.isLoading || (!q.data && q.isFetching)) return <main className="min-h-screen bg-paper" />;
   if (!q.data || !draft) return <main className="grid min-h-screen place-items-center bg-paper px-5 text-center"><div><p className="font-display text-2xl">That book isn't on your shelf</p><Link to="/library" className="mt-4 inline-block text-sm text-ink-soft underline">Back to library</Link></div></main>;
 
   const { book, chapters } = q.data;
