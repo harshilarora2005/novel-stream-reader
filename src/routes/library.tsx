@@ -10,6 +10,7 @@ import {
   Loader2,
   LogOut,
   NotebookPen,
+  RefreshCw,
   Search,
   Upload,
   X,
@@ -105,6 +106,7 @@ function Library() {
     queryFn: () => fetchBooks(),
     enabled: ready,
     staleTime: 5 * 60 * 1000,
+    refetchOnMount: "always",
     gcTime: 30 * 60 * 1000,
   });
 
@@ -197,6 +199,18 @@ function Library() {
         <div className="animate-fade-up">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line pb-5">
             <p className="min-w-0 truncate font-display text-2xl font-semibold text-ink">Marginal.</p>
+            <button
+              type="button"
+              onClick={() => {
+                try { localStorage.removeItem("marginal:books"); } catch { /* ignore */ }
+                void booksQuery.refetch();
+              }}
+              aria-label="Reload library"
+              title="Reload library"
+              className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-ink-soft transition-colors hover:border-inkline hover:text-ink"
+            >
+              <RefreshCw className={`size-4 ${booksQuery.isFetching ? "animate-spin" : ""}`} />
+            </button>
             <div className="hidden shrink-0 items-center gap-2 md:flex">
               <Link
                 to="/highlights"
