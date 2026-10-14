@@ -103,6 +103,8 @@ function Reader() {
     queryKey: ["book", slug],
     queryFn: () => fetchBook({ data: { slug } }),
     enabled: ready,
+    staleTime: (query) => (query.state.data ? 0 : 0),
+    refetchOnMount: (query) => (query.state.data ? true : "always"),
   });
 
   const book = bookQuery.data?.book;

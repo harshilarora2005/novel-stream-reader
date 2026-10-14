@@ -129,7 +129,9 @@ function BookDetail() {
     queryKey: ["book", slug],
     queryFn: () => fetchBook({ data: { slug } }),
     enabled: ready,
-    staleTime: 60_000,
+    // A saved "not found" must never stick — a book with this name may have been re-added.
+    staleTime: (query) => (query.state.data ? 60_000 : 0),
+    refetchOnMount: (query) => (query.state.data ? true : "always"),
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: true,
   });
