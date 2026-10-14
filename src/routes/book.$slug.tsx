@@ -129,7 +129,9 @@ function BookDetail() {
     queryKey: ["book", slug],
     queryFn: () => fetchBook({ data: { slug } }),
     enabled: ready,
-    staleTime: 60_000,
+    // A saved "not found" must never stick — a book with this name may have been re-added.
+    staleTime: (query) => (query.state.data ? 60_000 : 0),
+    refetchOnMount: (query) => (query.state.data ? true : "always"),
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -324,7 +326,7 @@ function BookDetail() {
     } finally { setBusyExport(null); }
   }
 
-  if (!ready || q.isLoading) return <main className="min-h-screen bg-paper" />;
+  if (!ready || q.isLoading || (!q.data && q.isFetching)) return <main className="min-h-screen bg-paper" />;
   if (!q.data || !draft) return <main className="grid min-h-screen place-items-center bg-paper px-5 text-center"><div><p className="font-display text-2xl">That book isn't on your shelf</p><Link to="/library" className="mt-4 inline-block text-sm text-ink-soft underline">Back to library</Link></div></main>;
 
   const { book, chapters } = q.data;

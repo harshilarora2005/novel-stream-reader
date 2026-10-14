@@ -103,6 +103,7 @@ function Reader() {
     queryKey: ["book", slug],
     queryFn: () => fetchBook({ data: { slug } }),
     enabled: ready,
+    refetchOnMount: (query) => (query.state.data ? true : "always"),
   });
 
   const book = bookQuery.data?.book;
@@ -521,7 +522,7 @@ function Reader() {
 
 
 
-  if (!ready || bookQuery.isLoading) return <div className="min-h-screen bg-paper" />;
+  if (!ready || bookQuery.isLoading || (!bookQuery.data && bookQuery.isFetching)) return <div className="min-h-screen bg-paper" />;
 
   if (!book) {
     return (
