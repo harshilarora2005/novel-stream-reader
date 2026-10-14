@@ -296,7 +296,20 @@ function BookDetail() {
 
   const removeBookMutation = useMutation({
     mutationFn: () => dropBook({ data: { slug } }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["books"] }); navigate({ to: "/library" }); },
+    onSuccess: async () => {
+      // Drop the book everywhere right away: live cache, saved library copy, and its own page.
+      qc.setQueryData<BookRow[]>(["books"], (old) => old?.filter((b) => b.slug !== slug));
+      qc.removeQueries({ queryKey: ["book", slug] });
+      try {
+        const raw = localStorage.getItem("marginal:books");
+        if (raw) {
+          const saved = JSON.parse(raw) as { at: number; books: BookRow[] };
+          localStorage.setItem("marginal:books", JSON.stringify({ ...saved, books: saved.books.filter((b) => b.slug !== slug) }));
+        }
+      } catch { /* ignore */ }
+      void qc.invalidateQueries({ queryKey: ["books"] });
+      navigate({ to: "/library" });
+    },
   });
 
   async function runExport(kind: "EPUB" | "PDF" | "Markdown" | "Text") {
