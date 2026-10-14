@@ -17,7 +17,7 @@ export async function enableOffline(queryClient: QueryClient) {
     queryClient: queryClient as unknown as Parameters<typeof persistQueryClient>[0]["queryClient"],
     persister,
     maxAge: 30 * 24 * 60 * 60 * 1000,
-    buster: "v1",
+    buster: "v2",
   });
 
   const inIframe = (() => {

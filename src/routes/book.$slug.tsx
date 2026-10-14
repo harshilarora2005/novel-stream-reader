@@ -162,6 +162,12 @@ function BookDetail() {
     ]);
   };
   const refresh = () => qc.invalidateQueries({ queryKey: ["book", slug] });
+  // Chapter text is saved by position, so any delete/move/renumber must drop those saved copies.
+  const refreshNumbering = async () => {
+    const id = q.data?.book.id;
+    if (id) qc.removeQueries({ queryKey: ["chapter", id] });
+    await refreshAll();
+  };
   const coverInput = useRef<HTMLInputElement>(null);
   const [coverError, setCoverError] = useState<string | null>(null);
   const detailsChanged = JSON.stringify(draft) !== JSON.stringify(savedDraft);
@@ -219,7 +225,7 @@ function BookDetail() {
   });
   const removeChapterMutation = useMutation({
     mutationFn: (id: string) => dropChapter({ data: { id } }),
-    onSuccess: refreshAll,
+    onSuccess: refreshNumbering,
   });
   const addChapterMutation = useMutation({
     mutationFn: (url: string) => {
@@ -263,11 +269,11 @@ function BookDetail() {
   });
   const moveMutation = useMutation({
     mutationFn: (v: { id: string; target: number }) => shiftChapter({ data: v }),
-    onSuccess: refresh,
+    onSuccess: refreshNumbering,
   });
   const sortMutation = useMutation({
     mutationFn: () => fixNumbering({ data: { slug } }),
-    onSuccess: async () => { setConfirmMaintenance(null); await refreshAll(); },
+    onSuccess: async () => { setConfirmMaintenance(null); await refreshNumbering(); },
   });
 
   const renameMutation = useMutation({
@@ -276,7 +282,7 @@ function BookDetail() {
   });
   const bulkDeleteMutation = useMutation({
     mutationFn: (ids: string[]) => dropMany({ data: { slug, ids } }),
-    onSuccess: async () => { setSelected(new Set()); setConfirmBulk(false); await refreshAll(); },
+    onSuccess: async () => { setSelected(new Set()); setConfirmBulk(false); await refreshNumbering(); },
   });
   const bulkReadMutation = useMutation({
     mutationFn: (value: boolean) => markMany({ data: { slug, ids: [...selected], read: value } }),
