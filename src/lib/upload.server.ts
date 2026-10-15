@@ -181,37 +181,60 @@ export function parseEpub(bytes: Uint8Array, fallbackTitle: string): UploadedBoo
   }
   let cover = coverHref ? toData(resolveEntry(names, base, coverHref)) : null;
 
-  const tocTitles = readEpubToc(names, read, document, manifest, base);
+  const tocEntries = readEpubToc(names, read, document, manifest, base);
 
   const chapters: UploadedChapter[] = [];
-  for (const name of docs) {
-    const raw = read(name);
-    const page = parseHTML(raw);
+  const addPiece = (name: string, bodyHtml: string, tocTitle: string | undefined) => {
+    const page = parseHTML(`<html><body>${bodyHtml}</body></html>`);
     const body = page.document.querySelector("body");
-    if (!body) continue;
+    if (!body) return;
+    const links = body.querySelectorAll("a[href]").length;
     const heading = body.querySelector("h1,h2,h3")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
     const html = tidyHtml(body.innerHTML || "", imgFor(name));
     const pics = (html.match(/<img /g) ?? []).length;
-    // Put breaks after block elements so paragraphs don't run together.
     body
       .querySelectorAll("p,div,h1,h2,h3,h4,h5,h6,li,blockquote,br,tr")
       .forEach((el) => el.after(page.document.createTextNode("\n")));
     const paragraphs = clean(body.textContent ?? "");
     const words = countWords(paragraphs);
+    // A generated contents page: mostly links, little prose.
+    if (links >= 15 && words / links < 15) return;
     if (words < 40) {
-      if (!pics) continue; // title pages, colophon
+      if (!pics) return; // title pages, colophon
       const first = html.match(/src="([^"]+)"/)?.[1] ?? null;
-      // The first picture-only page is the cover; later ones are illustrations.
-      if (chapters.length === 0 && (!cover || first === cover)) { cover = cover ?? first; continue; }
+      if (chapters.length === 0 && (!cover || first === cover)) { cover = cover ?? first; return; }
     }
-    const tocTitle = tocTitles.get(name);
+    const firstLine = paragraphs[0] && paragraphs[0].length < 150 && /^(ch(apter)?\.?\s*\d+|\d{1,4}[.:)]\s)/i.test(paragraphs[0]) ? paragraphs[0] : "";
     const useHeading = heading && heading.length < 150 && heading !== title;
     chapters.push({
-      title: tocTitle || (useHeading ? heading : "") || (words < 40 ? "Illustration" : `Chapter ${chapters.length + 1}`),
+      title: tocTitle || (useHeading ? heading : "") || firstLine || (words < 40 ? "Illustration" : `Chapter ${chapters.length + 1}`),
       paragraphs,
       html,
       words,
     });
+  };
+  for (const name of docs) {
+    const raw = read(name);
+    const bodyHtml = parseHTML(raw).document.querySelector("body")?.innerHTML ?? "";
+    if (!bodyHtml) continue;
+    const entries = tocEntries.filter((e) => e.file === name);
+    // Several contents entries point inside one file: split it at each anchor.
+    const cuts: { at: number; label: string }[] = [];
+    for (const e of entries) {
+      if (!e.frag) continue;
+      const m = bodyHtml.search(new RegExp(`\\sid=["']${e.frag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`));
+      if (m < 0) continue;
+      const at = bodyHtml.lastIndexOf("<", m);
+      if (at >= 0 && !cuts.some((c) => c.at === at)) cuts.push({ at, label: e.label });
+    }
+    cuts.sort((a, b) => a.at - b.at);
+    if (cuts.length >= 2) {
+      const lead = bodyHtml.slice(0, cuts[0]!.at);
+      if (lead.trim()) addPiece(name, lead, undefined);
+      cuts.forEach((c, i) => addPiece(name, bodyHtml.slice(c.at, cuts[i + 1]?.at ?? bodyHtml.length), c.label));
+    } else {
+      addPiece(name, bodyHtml, entries[0]?.label);
+    }
   }
 
   if (chapters.length === 0) throw new Error("No readable chapters were found in that EPUB.");
@@ -226,7 +249,7 @@ function readEpubToc(
   manifest: Map<string, string>,
   base: string,
 ) {
-  const map = new Map<string, string>();
+  const list: { file: string; frag: string; label: string }[] = [];
   const navItem = [...opfDoc.querySelectorAll("item")].find((i) =>
     (i.getAttribute("properties") ?? "").split(/\s+/).includes("nav"),
   );
@@ -237,7 +260,8 @@ function readEpubToc(
     const text = label?.replace(/\s+/g, " ").trim();
     if (!href || !text) return;
     const entry = resolveEntry(names, fileBase, href);
-    if (entry && !map.has(entry)) map.set(entry, text);
+    const frag = href.includes("#") ? decodeURIComponent(href.slice(href.indexOf("#") + 1)) : "";
+    if (entry && !list.some((e) => e.file === entry && e.frag === frag)) list.push({ file: entry, frag, label: text });
   };
   const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 1) : "");
   try {
@@ -248,7 +272,7 @@ function readEpubToc(
       toc?.querySelectorAll("a").forEach((a) => add(dirOf(navPath), a.getAttribute("href"), a.textContent));
     }
     const ncxPath = ncxHref ? resolveEntry(names, base, ncxHref) : null;
-    if (ncxPath && map.size === 0) {
+    if (ncxPath && list.length === 0) {
       const ncx = parseHTML(`<div>${read(ncxPath)}</div>`).document;
       ncx.querySelectorAll("navPoint, navpoint").forEach((np) => {
         const label = np.querySelector("navLabel text, navlabel text, text")?.textContent;
@@ -259,7 +283,7 @@ function readEpubToc(
     /* contents list is optional */
   }
   void manifest;
-  return map;
+  return list;
 }
 
 function resolveEntry(names: string[], base: string, href: string): string | null {
