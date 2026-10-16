@@ -84,7 +84,6 @@ function Reader() {
   const dropChapter = useServerFn(deleteChapter);
   const saveMeta = useServerFn(updateBookMeta);
   const markChapter = useServerFn(updateChapterMeta);
-  const timer = useReadingTimer();
   const saveHl = useServerFn(addHighlight);
   const dropHl = useServerFn(deleteHighlight);
   const fetchBookHls = useServerFn(listBookHighlights);
@@ -107,6 +106,7 @@ function Reader() {
   });
 
   const book = bookQuery.data?.book;
+  const timer = useReadingTimer(book?.id);
   const chapters = useMemo(() => bookQuery.data?.chapters ?? [], [bookQuery.data]);
 
   // Resume where the reader left off (or the requested chapter), once.

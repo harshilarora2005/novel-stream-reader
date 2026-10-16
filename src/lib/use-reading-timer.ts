@@ -6,16 +6,18 @@ export const localDay = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Counts active reading seconds (tab visible + recent interaction) and syncs them. */
-export function useReadingTimer() {
+export function useReadingTimer(bookId?: string) {
   const log = useServerFn(logReading);
   const pending = useRef({ seconds: 0, words: 0 });
   const lastActive = useRef(Date.now());
+  const book = useRef(bookId);
+  book.current = bookId;
 
   const flush = () => {
     const { seconds, words } = pending.current;
     if (seconds < 5 && words === 0) return;
     pending.current = { seconds: 0, words: 0 };
-    void log({ data: { day: localDay(), seconds: Math.min(3600, seconds), words } }).catch(() => {
+    void log({ data: { day: localDay(), seconds: Math.min(3600, seconds), words, bookId: book.current } }).catch(() => {
       pending.current.seconds += seconds;
       pending.current.words += words;
     });

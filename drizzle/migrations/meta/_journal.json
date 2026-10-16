@@ -36,6 +36,13 @@
       "when": 1791565540354,
       "tag": "0004_book_status_stats_shelves",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792134737290,
+      "tag": "0005_reading_book_days",
+      "breakpoints": true
     }
   ]
 }

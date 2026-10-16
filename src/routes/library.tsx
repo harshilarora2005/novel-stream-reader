@@ -24,6 +24,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { CoverPlate } from "@/components/CoverPlate";
 import { FetchLog } from "@/components/FetchLog";
 import { ReadingStats } from "@/components/ReadingStats";
+import { ReadingCalendar } from "@/components/ReadingCalendar";
+import { RecentCarousel } from "@/components/RecentCarousel";
+import { TabBar, type LibraryTab } from "@/components/TabBar";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -47,6 +50,9 @@ export const Route = createFileRoute("/library")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (s: Record<string, unknown>): { tab?: LibraryTab } => ({
+    tab: s.tab === "shelf" || s.tab === "stats" ? s.tab : undefined,
+  }),
   ssr: false,
   component: Library,
 });
@@ -62,6 +68,7 @@ function seriesGroups(list: BookRow[]) {
 
 function Library() {
   const navigate = useNavigate();
+  const tab: LibraryTab = Route.useSearch().tab ?? "today";
   const queryClient = useQueryClient();
   const [ready, setReady] = useState(false);
   const [url, setUrl] = useState("");
@@ -167,7 +174,8 @@ function Library() {
   const inProgress = books
     .filter((b) => b.last_read_at !== null || b.current_chapter > 0)
     .sort((a, b) => (b.last_read_at ?? "").localeCompare(a.last_read_at ?? ""))
-    .slice(0, 2);
+    .slice(0, 3);
+  const recent = inProgress;
   const normalizedQuery = libraryQuery.trim().toLocaleLowerCase();
   const isDone = (b: BookRow) => b.progress >= 100 || b.status === "finished";
   const completedCount = books.filter(isDone).length;
@@ -194,7 +202,16 @@ function Library() {
     Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
 
   return (
-    <main className="min-h-screen bg-paper pb-20 font-body text-ink md:pb-0">
+    <main className="min-h-screen bg-paper pb-28 font-body text-ink md:pb-0">
+      {tab !== "today" && (
+        <header className="mx-auto max-w-[960px] px-5 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-8 sm:pt-12">
+          <div className="flex items-center justify-between gap-3 border-b border-line pb-5">
+            <h1 className="font-display text-3xl font-semibold">{tab === "shelf" ? "Library" : "Diary"}</h1>
+            <ThemeToggle />
+          </div>
+        </header>
+      )}
+      {tab === "today" && (
       <section className="mx-auto max-w-[960px] px-5 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-8 sm:pt-12">
         <div className="animate-fade-up">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line pb-5">
@@ -431,79 +448,21 @@ function Library() {
 
 
       </section>
+      )}
 
-      <section className="mx-auto max-w-[960px] px-5 py-10 sm:px-8 sm:py-12">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-t border-line pt-5">
-          <h2 className="min-w-0 truncate font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">Continue reading</h2>
-          <span className="shrink-0 font-mono text-[10px] text-ink-soft sm:text-[11px]">
-            {books.filter((b) => b.last_read_at !== null || b.current_chapter > 0).length} in progress
-          </span>
-        </div>
-        {inProgress.length === 0 ? (
-          <p className="mt-5 rounded-xl border border-dashed border-line px-5 py-10 text-center text-sm text-ink-soft">
-            Nothing on the go yet. Paste a link above and your first book lands here.
-          </p>
-        ) : (
-          <div className="mt-5 min-w-0 space-y-3">
-            {inProgress[0] && (
-              <article className="animate-fade-up overflow-hidden rounded-2xl border border-line bg-paper-deep/60 p-5 transition-colors hover:border-inkline sm:p-6">
-                <div className="flex min-w-0 items-start gap-4">
-                  {inProgress[0].cover_url ? (
-                    <img src={inProgress[0].cover_url} alt={`Cover of ${inProgress[0].title}`} className="h-24 w-16 shrink-0 -rotate-2 rounded-lg object-cover shadow-lg transition-transform hover:rotate-0" />
-                  ) : (
-                    <CoverPlate className="h-24 w-16 shrink-0 -rotate-2 rounded-lg shadow-lg" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <Link to="/book/$slug" params={{ slug: inProgress[0].slug }} className="block">
-                      <h3 className="line-clamp-2 font-display text-xl font-medium leading-tight transition-colors hover:text-tint sm:text-2xl">{inProgress[0].title}</h3>
-                    </Link>
-                      <p className="mt-1 truncate text-xs text-ink-soft">{inProgress[0].author || "Unknown author"} · {inProgress[0].chapter_count ?? 0} chapters</p>
-                    <div className="mt-4 h-1 overflow-hidden rounded-full bg-ink/10">
-                      <div className="h-full rounded-full bg-pencil transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${safeProgress(inProgress[0].progress)}%` }} />
-                    </div>
-                    <div className="mt-2 flex min-w-0 justify-between gap-3 font-mono text-[10px] text-ink-soft">
-                      <span className="truncate">Ch. {inProgress[0].current_chapter} · {inProgress[0].progress}%</span>
-                      <span className="shrink-0 text-tint">{inProgress[0].last_read_at ? new Date(inProgress[0].last_read_at).toLocaleDateString() : "New"}</span>
-                    </div>
-                  </div>
-                </div>
-                <Button asChild className="mt-5 w-full rounded-xl">
-                  <Link to="/read/$slug" params={{ slug: inProgress[0].slug }}>
-                    Resume reading <ArrowRight aria-hidden="true" />
-                  </Link>
-                </Button>
-              </article>
-            )}
-            {inProgress[1] && (
-              <Link to="/read/$slug" params={{ slug: inProgress[1].slug }} className="grid min-w-0 animate-fade-up grid-cols-[48px_minmax(0,1fr)] items-center gap-4 overflow-hidden rounded-2xl border border-line bg-paper-deep/30 p-4 transition-colors hover:border-inkline sm:grid-cols-[48px_minmax(0,1fr)_auto] [animation-delay:80ms]">
-                {inProgress[1].cover_url ? (
-                  <img src={inProgress[1].cover_url} alt={`Cover of ${inProgress[1].title}`} className="h-14 w-10 rounded object-cover" />
-                ) : (
-                  <CoverPlate className="h-14 w-10 rounded" />
-                )}
-                <div className="min-w-0">
-                  <h3 className="truncate font-display text-base">{inProgress[1].title}</h3>
-                   <p className="truncate text-xs text-ink-soft">{inProgress[1].author || "Unknown author"} · {inProgress[1].chapter_count ?? 0} chapters</p>
-                  <div className="mt-2 h-0.5 overflow-hidden rounded-full bg-ink/10">
-                    <div className="h-full bg-pencil" style={{ width: `${safeProgress(inProgress[1].progress)}%` }} />
-                  </div>
-                </div>
-                <div className="col-start-2 max-w-24 text-left font-mono text-[9px] text-ink-soft sm:col-start-auto sm:text-right sm:text-[10px]">
-                  <p>Ch. {inProgress[1].current_chapter} · {inProgress[1].progress}%</p>
-                  <p className="mt-1 text-tint">{inProgress[1].last_read_at ? new Date(inProgress[1].last_read_at).toLocaleDateString() : "New"}</p>
-                </div>
-              </Link>
-            )}
-            <a href="#shelf" className="flex items-center justify-center gap-2 py-2 font-mono text-[10px] uppercase text-ink-soft transition-colors hover:text-ink">
-              View full library <ArrowRight className="size-3" aria-hidden="true" />
-            </a>
+      {tab === "today" && <RecentCarousel books={recent} />}
+
+      {tab === "stats" && (
+        <>
+          <ReadingStats finished={completedCount} />
+          <ReadingCalendar />
+          <div className="mx-auto flex max-w-[960px] justify-center px-5 py-6 md:hidden">
+            <button onClick={signOut} className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft"><LogOut className="size-3.5" /> Sign out</button>
           </div>
-        )}
-      </section>
+        </>
+      )}
 
-      {books.length > 0 && <ReadingStats finished={completedCount} />}
-
-      {upNext.length > 0 && (
+      {tab === "today" && upNext.length > 0 && (
         <section className="mx-auto max-w-[960px] px-5 py-6 sm:px-8">
           <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">Up next · {upNext.length}</h2>
           <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
@@ -520,7 +479,8 @@ function Library() {
         </section>
       )}
 
-      <section id="shelf" className="mx-auto max-w-[960px] scroll-mt-6 border-t border-line px-5 py-10 sm:px-8 sm:py-12">
+      {tab === "shelf" && (
+      <section id="shelf" className="mx-auto max-w-[960px] scroll-mt-6  px-5 py-10 sm:px-8 sm:py-12">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
           <h2 className="min-w-0 font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-ink-soft">The library</h2>
           <span className="shrink-0 font-mono text-[10px] text-ink-soft">{books.length} books</span>
@@ -616,29 +576,9 @@ function Library() {
           </>
         )}
       </section>
+      )}
 
-      <footer className="mx-auto max-w-[960px] border-t border-line px-6 py-8 font-mono text-[10px] text-ink-soft">
-        Marginal · paste a link, keep the story
-      </footer>
-
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur md:hidden" aria-label="Library navigation">
-        <a href="#shelf" className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink">
-          <BookOpen aria-hidden="true" className="size-4" />
-          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Library</span>
-        </a>
-        <Link to="/highlights" className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink-soft">
-          <Highlighter aria-hidden="true" className="size-4" />
-          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Marks</span>
-        </Link>
-        <Link to="/notes" className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink-soft">
-          <NotebookPen aria-hidden="true" className="size-4" />
-          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Notes</span>
-        </Link>
-        <button onClick={signOut} className="flex min-w-0 flex-col items-center gap-1 py-1 text-ink-soft">
-          <LogOut aria-hidden="true" className="size-4" />
-          <span className="font-mono text-[9px] uppercase tracking-[0.08em]">Sign out</span>
-        </button>
-      </nav>
+      <TabBar tab={tab} />
     </main>
   );
 }
