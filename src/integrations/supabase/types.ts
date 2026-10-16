@@ -259,6 +259,35 @@ export type Database = {
         }
         Relationships: []
       }
+      reading_book_days: {
+        Row: {
+          book_id: string
+          day: string
+          seconds: number
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          day: string
+          seconds?: number
+          user_id?: string
+        }
+        Update: {
+          book_id?: string
+          day?: string
+          seconds?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reading_book_days_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "books"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reading_days: {
         Row: {
           day: string
@@ -285,6 +314,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      log_book_reading: {
+        Args: { p_book: string; p_day: string; p_seconds: number }
+        Returns: undefined
+      }
       log_reading: {
         Args: { p_day: string; p_seconds: number; p_words: number }
         Returns: undefined
