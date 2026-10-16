@@ -529,13 +529,35 @@ export const fixChapterSpacing = createServerFn({ method: "POST" })
 /** Add active reading time (and words finished) to today's tally. */
 export const logReading = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { day: string; seconds: number; words: number }) =>
-    z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), seconds: z.number().int().min(0).max(3600), words: z.number().int().min(0).max(200000) }).parse(d),
+  .inputValidator((d: { day: string; seconds: number; words: number; bookId?: string }) =>
+    z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), seconds: z.number().int().min(0).max(3600), words: z.number().int().min(0).max(200000), bookId: z.string().uuid().optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.rpc("log_reading", { p_day: data.day, p_seconds: data.seconds, p_words: data.words });
     if (error) throw new Error(error.message);
+    if (data.bookId && data.seconds > 0) {
+      await context.supabase.rpc("log_book_reading", { p_day: data.day, p_book: data.bookId, p_seconds: data.seconds });
+    }
     return { ok: true };
+  });
+
+/** For each day, the cover of the book read the longest that day. */
+export const getReadingCovers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("reading_book_days")
+      .select("day,seconds,books(title,slug,cover_url)")
+      .order("day", { ascending: false })
+      .limit(1500);
+    if (error) throw new Error(error.message);
+    const best = new Map<string, { day: string; seconds: number; title: string; slug: string; cover_url: string | null }>();
+    for (const r of (data ?? []) as unknown as { day: string; seconds: number; books: { title: string; slug: string; cover_url: string | null } | null }[]) {
+      if (!r.books) continue;
+      const cur = best.get(r.day);
+      if (!cur || r.seconds > cur.seconds) best.set(r.day, { day: r.day, seconds: r.seconds, ...r.books });
+    }
+    return [...best.values()];
   });
 
 export const getReadingDays = createServerFn({ method: "GET" })

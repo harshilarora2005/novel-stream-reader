@@ -84,7 +84,7 @@ function Reader() {
   const dropChapter = useServerFn(deleteChapter);
   const saveMeta = useServerFn(updateBookMeta);
   const markChapter = useServerFn(updateChapterMeta);
-  const timer = useReadingTimer();
+  const timer = useReadingTimer(bookQuery_id_placeholder);
   const saveHl = useServerFn(addHighlight);
   const dropHl = useServerFn(deleteHighlight);
   const fetchBookHls = useServerFn(listBookHighlights);
