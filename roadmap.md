@@ -19,3 +19,6 @@
 - [x] Preload next chapters
 - [ ] Bulk book actions
 - [ ] Import activity history
+- [ ] Keep glass navigation visible and selected on Marks and Notes
+- [ ] Stabilize reader text selection and selection actions
+- [ ] Make dictionary lookup dependable and redesign the Marks screen
