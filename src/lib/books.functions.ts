@@ -529,7 +529,7 @@ export const fixChapterSpacing = createServerFn({ method: "POST" })
 /** Add active reading time (and words finished) to today's tally. */
 export const logReading = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { day: string; seconds: number; words: number; bookId?: string }) =>
+  .inputValidator((d: { day: string; seconds: number; words: number; bookId?: string | undefined }) =>
     z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), seconds: z.number().int().min(0).max(3600), words: z.number().int().min(0).max(200000), bookId: z.string().uuid().optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {

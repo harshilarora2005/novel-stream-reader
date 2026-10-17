@@ -4,12 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowRight,
-  BookOpen,
-  Highlighter,
   Link2,
   Loader2,
   LogOut,
-  NotebookPen,
   RefreshCw,
   Search,
   Upload,
@@ -50,8 +47,8 @@ export const Route = createFileRoute("/library")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { tab?: LibraryTab } => ({
-    tab: s.tab === "shelf" || s.tab === "stats" ? s.tab : undefined,
+  validateSearch: (s: Record<string, unknown>): { tab?: LibraryTab | undefined } => ({
+    tab: s["tab"] === "shelf" || s["tab"] === "stats" ? s["tab"] : undefined,
   }),
   ssr: false,
   component: Library,
