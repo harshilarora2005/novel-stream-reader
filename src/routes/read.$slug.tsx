@@ -76,6 +76,9 @@ function Reader() {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [sel, setSel] = useState<{ x: number; y: number; text: string } | null>(null);
+  const selectionRange = useRef<Range | null>(null);
+  const selectionPinned = useRef(false);
+  const [copiedSelection, setCopiedSelection] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const started = useRef(false);
 
@@ -209,7 +212,8 @@ function Reader() {
     return html;
   }, [richHtml, chHls]);
 
-  // Watch the selection directly so the toolbar never steals or clears it.
+  // Keep a selected passage pinned while the reader tray is used. Touch menus
+  // can collapse the browser selection even though the reader action is valid.
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
     const onChange = () => {
@@ -219,12 +223,14 @@ function Reader() {
         const text = s?.toString().trim() ?? "";
         const root = document.querySelector("[data-reading-body]");
         if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount || !root?.contains(s.anchorNode)) {
-          setSel(null);
+          if (!selectionPinned.current) setSel(null);
           return;
         }
-        const rect = s.getRangeAt(0).getBoundingClientRect();
-        setSel({ x: rect.left + rect.width / 2, y: rect.top, text });
-      }, 180);
+        const range = s.getRangeAt(0).cloneRange();
+        selectionRange.current = range;
+        selectionPinned.current = true;
+        setSel({ x: 0, y: 0, text });
+      }, 100);
     };
     document.addEventListener("selectionchange", onChange);
     return () => {
@@ -234,13 +240,21 @@ function Reader() {
   }, []);
   function captureSelection() {}
 
-  const [define, setDefine] = useState<{ word: string; text: string } | null>(null);
+  const [define, setDefine] = useState<{ word: string; text: string; loading: boolean } | null>(null);
+  const [defineQuery, setDefineQuery] = useState("");
+
+  function clearSelection() {
+    selectionPinned.current = false;
+    selectionRange.current = null;
+    setSel(null);
+    setDefine(null);
+    window.getSelection()?.removeAllRanges();
+  }
 
   async function keep(color: string) {
     if (!sel || !book || !current) return;
     const { text } = sel;
-    setSel(null);
-    window.getSelection()?.removeAllRanges();
+    clearSelection();
     // Show it straight away; the save happens in the background.
     const key = ["book-highlights", book.id];
     const prev = qc.getQueryData(key);
@@ -269,25 +283,48 @@ function Reader() {
     if (!sel) return;
     try {
       await navigator.clipboard.writeText(sel.text);
+      setCopiedSelection(true);
+      window.setTimeout(() => setCopiedSelection(false), 1600);
     } catch {
-      // ignore
+      setCopiedSelection(false);
     }
   }
 
-  async function defineSel() {
-    if (!sel) return;
-    const word = sel.text.split(/\s+/)[0]!.replace(/[^\p{L}'-]/gu, "");
-    setDefine({ word, text: "Looking it up…" });
+  async function defineWord(value = defineQuery) {
+    const word = value.trim().split(/\s+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
+    if (!word) {
+      setDefine({ word: "", text: "Enter a word to look up.", loading: false });
+      return;
+    }
+    setDefineQuery(word);
+    setDefine({ word, text: "Looking it up…", loading: true });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
-      const j = (await r.json()) as Array<{
+      const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal: controller.signal });
+      if (!r.ok) {
+        setDefine({ word, text: r.status === 404 ? "No definition found for this word." : "The dictionary is unavailable right now. Try again in a moment.", loading: false });
+        return;
+      }
+      const payload: unknown = await r.json();
+      const entries = Array.isArray(payload) ? payload as Array<{
+        phonetic?: string;
+        phonetics?: Array<{ text?: string }>;
         meanings?: Array<{ partOfSpeech?: string; definitions?: Array<{ definition?: string }> }>;
-      }>;
-      const m = Array.isArray(j) ? j[0]?.meanings?.[0] : undefined;
-      const d = m?.definitions?.[0]?.definition;
-      setDefine({ word, text: d ? `${m?.partOfSpeech ? `(${m.partOfSpeech}) ` : ""}${d}` : "No definition found." });
+      }> : [];
+      const entry = entries[0];
+      const lines = (entry?.meanings ?? []).flatMap((meaning) =>
+        (meaning.definitions ?? []).slice(0, 2).map((definition) =>
+          `${meaning.partOfSpeech ? `(${meaning.partOfSpeech}) ` : ""}${definition.definition ?? ""}`,
+        ),
+      ).filter(Boolean).slice(0, 4);
+      const pronunciation = entry?.phonetic ?? entry?.phonetics?.find((item) => item.text)?.text;
+      const text = lines.length ? `${pronunciation ? `${pronunciation}\n` : ""}${lines.join("\n\n")}` : "No definition found for this word.";
+      setDefine({ word, text, loading: false });
     } catch {
-      setDefine({ word, text: "Couldn't reach the dictionary." });
+      setDefine({ word, text: controller.signal.aborted ? "The lookup timed out. Check your connection and try again." : "Couldn't reach the dictionary. Check your connection and try again.", loading: false });
+    } finally {
+      window.clearTimeout(timeout);
     }
   }
 
@@ -295,6 +332,7 @@ function Reader() {
     if (!sel) return;
     setQuery(sel.text.slice(0, 120));
     setSearchOpen(true);
+    clearSelection();
   }
 
   function onMarkClick(e: MouseEvent) {
@@ -460,7 +498,7 @@ function Reader() {
   }, [book?.id, current?.id, index, chapters.length, slug, saveMeta, markChapter, qc]);
 
   function go(next: number) {
-    setSel(null);
+    clearSelection();
     setRemoving(null);
     setIndex(next);
     window.scrollTo({ top: 0 });
