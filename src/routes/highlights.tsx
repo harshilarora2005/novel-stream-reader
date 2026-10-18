@@ -199,7 +199,7 @@ function Highlights() {
               className="min-w-0 overflow-hidden rounded-xl border border-line bg-paper-deep/20 transition-colors hover:border-inkline"
             >
               <div className="grid grid-cols-[4px_minmax(0,1fr)]">
-                <span aria-hidden="true" className={`bg-${r.color === "amber" ? "tint" : r.color === "sage" ? "tint" : "pencil"}`} />
+                <span aria-hidden="true" style={{ background: `var(--hl-${["rose", "amber", "sage", "sky"].includes(r.color) ? r.color : "rose"})` }} />
                 <div className="min-w-0 p-4">
                   <blockquote className="font-display text-[17px] leading-relaxed text-pretty">“{r.text}”</blockquote>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
