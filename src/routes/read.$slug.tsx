@@ -37,6 +37,8 @@ import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
 import { useReadingTimer } from "@/lib/use-reading-timer";
 import { ChapterEditor } from "@/components/ChapterEditor";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/read/$slug")({
   validateSearch: (search: Record<string, unknown>): { ch?: number | undefined } => ({
@@ -850,48 +852,46 @@ function Reader() {
         </div>
       </aside>
 
-      {/* Selection toolbar — buttons never take focus, so the selection stays */}
+      {/* A fixed reading tray keeps the passage visible while selection tools are used. */}
       {sel && (
-        <div
-          className="fixed z-50"
-          style={{ left: sel.x, top: Math.max(sel.y, 64), transform: "translate(-50%, -125%)" }}
-          onPointerDown={(e) => e.preventDefault()}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1.5 text-ink shadow-lg">
-            <Highlighter className="ml-1 size-3.5 text-ink-soft" />
-            {["rose", "amber", "sage", "sky"].map((c) => (
-              <button
-                key={c}
-                onClick={() => keep(c)}
-                aria-label={`Highlight ${c}`}
-                className="size-6 rounded-full border border-line transition-transform hover:scale-110"
-                style={{ background: `var(--hl-${c})` }}
-              />
-            ))}
-            <span className="mx-1 h-5 w-px bg-line" />
-            <button onClick={copySel} aria-label="Copy" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
-              <Copy className="size-3.5" />
-            </button>
-            <button onClick={defineSel} aria-label="Define" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
-              <BookA className="size-3.5" />
-            </button>
-            <button onClick={searchSel} aria-label="Search the book" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
-              <Search className="size-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {define && (
-        <div className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-[460px] animate-fade rounded-2xl border border-line bg-paper p-4 text-ink shadow-xl">
+        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto max-w-[560px] rounded-2xl border border-line bg-paper/95 p-4 text-ink shadow-xl backdrop-blur-xl sm:p-5">
           <div className="flex items-start justify-between gap-3">
-            <p className="font-display text-lg italic">{define.word}</p>
-            <button onClick={() => setDefine(null)} aria-label="Close" className="text-ink-soft hover:text-ink">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">Selected passage</p>
+              <blockquote className="mt-1 line-clamp-3 border-l-2 border-pencil-soft pl-3 font-display text-sm leading-relaxed">“{sel.text}”</blockquote>
+            </div>
+            <button onClick={clearSelection} aria-label="Close selection tools" className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-paper-deep hover:text-ink">
               <X className="size-4" />
             </button>
           </div>
-          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{define.text}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft">Mark</span>
+            {(["rose", "amber", "sage", "sky"] as const).map((c) => (
+              <button key={c} onClick={() => keep(c)} aria-label={`Highlight ${c}`} className="size-7 rounded-full border border-line ring-offset-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ background: `var(--hl-${c})` }} />
+            ))}
+            <span className="mx-1 h-6 w-px bg-line" />
+            <Button variant="outline" size="sm" onClick={copySel}>
+              {copiedSelection ? <CheckCircle2 /> : <Copy />}{copiedSelection ? "Copied" : "Copy"}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => {
+              const first = sel.text.split(/\s+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
+              setDefineQuery(first);
+              setDefine({ word: first, text: "Enter a word to look up.", loading: false });
+              if (first) void defineWord(first);
+            }}>
+              <BookA /> Define
+            </Button>
+            <Button variant="outline" size="sm" onClick={searchSel}><Search /> Search</Button>
+          </div>
+          {define && (
+            <div className="mt-3 border-t border-line pt-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <Input aria-label="Dictionary word" value={defineQuery} onChange={(event) => setDefineQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void defineWord(); }} placeholder="Enter a word" />
+                <Button onClick={() => void defineWord()} disabled={define.loading || !defineQuery.trim()}>{define.loading ? <Loader2 className="animate-spin" /> : <Search />} Look up</Button>
+              </div>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-soft" aria-live="polite">{define.text}</p>
+            </div>
+          )}
         </div>
       )}
 
