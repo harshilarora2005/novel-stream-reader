@@ -16,6 +16,7 @@ import {
   Highlighter,
   Copy,
   BookA,
+  Loader2,
 } from "lucide-react";
 import {
   getBook,
@@ -251,6 +252,15 @@ function Reader() {
     setSel(null);
     setDefine(null);
     window.getSelection()?.removeAllRanges();
+  }
+
+  function preserveNativeSelection(event: React.PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const range = selectionRange.current;
+    if (!range) return;
+    const nativeSelection = window.getSelection();
+    nativeSelection?.removeAllRanges();
+    nativeSelection?.addRange(range);
   }
 
   async function keep(color: string) {
@@ -854,7 +864,7 @@ function Reader() {
 
       {/* A fixed reading tray keeps the passage visible while selection tools are used. */}
       {sel && (
-        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto max-w-[560px] rounded-2xl border border-line bg-paper/95 p-4 text-ink shadow-xl backdrop-blur-xl sm:p-5">
+        <div onPointerDown={preserveNativeSelection} onMouseDown={(event) => event.preventDefault()} className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto max-h-[55vh] max-w-[560px] overflow-y-auto rounded-2xl border border-line bg-paper/95 p-4 text-ink shadow-xl backdrop-blur-xl sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">Selected passage</p>
