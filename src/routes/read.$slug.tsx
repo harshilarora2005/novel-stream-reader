@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -254,7 +254,7 @@ function Reader() {
     window.getSelection()?.removeAllRanges();
   }
 
-  function preserveNativeSelection(event: React.PointerEvent<HTMLDivElement>) {
+  function preserveNativeSelection(event: ReactPointerEvent<HTMLElement>) {
     event.preventDefault();
     const range = selectionRange.current;
     if (!range) return;
@@ -864,26 +864,26 @@ function Reader() {
 
       {/* A fixed reading tray keeps the passage visible while selection tools are used. */}
       {sel && (
-        <div onPointerDown={preserveNativeSelection} onMouseDown={(event) => event.preventDefault()} className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto max-h-[55vh] max-w-[560px] overflow-y-auto rounded-2xl border border-line bg-paper/95 p-4 text-ink shadow-xl backdrop-blur-xl sm:p-5">
+        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto max-h-[55vh] max-w-[560px] overflow-y-auto rounded-2xl border border-line bg-paper/95 p-4 text-ink shadow-xl backdrop-blur-xl sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">Selected passage</p>
               <blockquote className="mt-1 line-clamp-3 border-l-2 border-pencil-soft pl-3 font-display text-sm leading-relaxed">“{sel.text}”</blockquote>
             </div>
-            <button onClick={clearSelection} aria-label="Close selection tools" className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-paper-deep hover:text-ink">
+            <button onPointerDown={preserveNativeSelection} onClick={clearSelection} aria-label="Close selection tools" className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-paper-deep hover:text-ink">
               <X className="size-4" />
             </button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft">Mark</span>
             {(["rose", "amber", "sage", "sky"] as const).map((c) => (
-              <button key={c} onClick={() => keep(c)} aria-label={`Highlight ${c}`} className="size-7 rounded-full border border-line ring-offset-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ background: `var(--hl-${c})` }} />
+              <button key={c} onPointerDown={preserveNativeSelection} onClick={() => keep(c)} aria-label={`Highlight ${c}`} className="size-7 rounded-full border border-line ring-offset-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ background: `var(--hl-${c})` }} />
             ))}
             <span className="mx-1 h-6 w-px bg-line" />
-            <Button variant="outline" size="sm" onClick={copySel}>
+            <Button variant="outline" size="sm" onPointerDown={preserveNativeSelection} onClick={copySel}>
               {copiedSelection ? <CheckCircle2 /> : <Copy />}{copiedSelection ? "Copied" : "Copy"}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => {
+            <Button variant="outline" size="sm" onPointerDown={preserveNativeSelection} onClick={() => {
               const first = sel.text.split(/\s+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
               setDefineQuery(first);
               setDefine({ word: first, text: "Enter a word to look up.", loading: false });
@@ -891,7 +891,7 @@ function Reader() {
             }}>
               <BookA /> Define
             </Button>
-            <Button variant="outline" size="sm" onClick={searchSel}><Search /> Search</Button>
+            <Button variant="outline" size="sm" onPointerDown={preserveNativeSelection} onClick={searchSel}><Search /> Search</Button>
           </div>
           {define && (
             <div className="mt-3 border-t border-line pt-3">
