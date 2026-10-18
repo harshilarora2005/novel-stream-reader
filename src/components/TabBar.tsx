@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { BookMarked, CalendarDays, Highlighter, Library, NotebookPen } from "lucide-react";
 
-export type LibraryTab = "today" | "shelf" | "stats";
+export type LibraryTab = "today" | "shelf" | "stats" | "marks" | "notes";
 
 /** Floating frosted-glass tab bar, Apple style. */
 export function TabBar({ tab }: { tab: LibraryTab }) {
@@ -23,10 +23,10 @@ export function TabBar({ tab }: { tab: LibraryTab }) {
       <Link to="/library" search={{ tab: "stats" }} className={`${item} ${tab === "stats" ? on : off}`}>
         <CalendarDays className="size-5" /><span className={label}>Diary</span>
       </Link>
-      <Link to="/highlights" className={`${item} ${off}`}>
+      <Link to="/highlights" aria-current={tab === "marks" ? "page" : undefined} className={`${item} ${tab === "marks" ? on : off}`}>
         <Highlighter className="size-5" /><span className={label}>Marks</span>
       </Link>
-      <Link to="/notes" className={`${item} ${off}`}>
+      <Link to="/notes" aria-current={tab === "notes" ? "page" : undefined} className={`${item} ${tab === "notes" ? on : off}`}>
         <NotebookPen className="size-5" /><span className={label}>Notes</span>
       </Link>
     </nav>

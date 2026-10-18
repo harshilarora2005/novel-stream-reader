@@ -20,6 +20,7 @@ export type HighlightRow = {
   chapter_title: string;
   text: string;
   note: string;
+  color: string;
   created_at: string;
 };
 
@@ -73,7 +74,7 @@ export const listHighlights = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("highlights")
       .select(
-        "id,book_id,chapter_id,chapter_n,chapter_title,text,note,created_at,books(title,slug)",
+        "id,book_id,chapter_id,chapter_n,chapter_title,text,note,color,created_at,books(title,slug)",
       )
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
@@ -90,6 +91,7 @@ export const listHighlights = createServerFn({ method: "GET" })
         chapter_title: row["chapter_title"] as string,
         text: row["text"] as string,
         note: row["note"] as string,
+        color: row["color"] as string,
         created_at: row["created_at"] as string,
       };
     }) as HighlightRow[];

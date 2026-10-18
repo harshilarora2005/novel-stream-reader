@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -13,9 +13,9 @@ import {
   X,
   CheckCircle2,
   Circle,
-  Highlighter,
   Copy,
   BookA,
+  Loader2,
 } from "lucide-react";
 import {
   getBook,
@@ -37,6 +37,8 @@ import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
 import { useReadingTimer } from "@/lib/use-reading-timer";
 import { ChapterEditor } from "@/components/ChapterEditor";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/read/$slug")({
   validateSearch: (search: Record<string, unknown>): { ch?: number | undefined } => ({
@@ -76,6 +78,9 @@ function Reader() {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [sel, setSel] = useState<{ x: number; y: number; text: string } | null>(null);
+  const selectionRange = useRef<Range | null>(null);
+  const selectionPinned = useRef(false);
+  const [copiedSelection, setCopiedSelection] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const started = useRef(false);
 
@@ -209,7 +214,8 @@ function Reader() {
     return html;
   }, [richHtml, chHls]);
 
-  // Watch the selection directly so the toolbar never steals or clears it.
+  // Keep a selected passage pinned while the reader tray is used. Touch menus
+  // can collapse the browser selection even though the reader action is valid.
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
     const onChange = () => {
@@ -219,12 +225,14 @@ function Reader() {
         const text = s?.toString().trim() ?? "";
         const root = document.querySelector("[data-reading-body]");
         if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount || !root?.contains(s.anchorNode)) {
-          setSel(null);
+          if (!selectionPinned.current) setSel(null);
           return;
         }
-        const rect = s.getRangeAt(0).getBoundingClientRect();
-        setSel({ x: rect.left + rect.width / 2, y: rect.top, text });
-      }, 180);
+        const range = s.getRangeAt(0).cloneRange();
+        selectionRange.current = range;
+        selectionPinned.current = true;
+        setSel({ x: 0, y: 0, text });
+      }, 100);
     };
     document.addEventListener("selectionchange", onChange);
     return () => {
@@ -232,15 +240,30 @@ function Reader() {
       document.removeEventListener("selectionchange", onChange);
     };
   }, []);
-  function captureSelection() {}
+  const [define, setDefine] = useState<{ word: string; text: string; loading: boolean } | null>(null);
+  const [defineQuery, setDefineQuery] = useState("");
 
-  const [define, setDefine] = useState<{ word: string; text: string } | null>(null);
+  function clearSelection() {
+    selectionPinned.current = false;
+    selectionRange.current = null;
+    setSel(null);
+    setDefine(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
+  function preserveNativeSelection(event: ReactPointerEvent<HTMLElement>) {
+    event.preventDefault();
+    const range = selectionRange.current;
+    if (!range) return;
+    const nativeSelection = window.getSelection();
+    nativeSelection?.removeAllRanges();
+    nativeSelection?.addRange(range);
+  }
 
   async function keep(color: string) {
     if (!sel || !book || !current) return;
     const { text } = sel;
-    setSel(null);
-    window.getSelection()?.removeAllRanges();
+    clearSelection();
     // Show it straight away; the save happens in the background.
     const key = ["book-highlights", book.id];
     const prev = qc.getQueryData(key);
@@ -269,25 +292,48 @@ function Reader() {
     if (!sel) return;
     try {
       await navigator.clipboard.writeText(sel.text);
+      setCopiedSelection(true);
+      window.setTimeout(() => setCopiedSelection(false), 1600);
     } catch {
-      // ignore
+      setCopiedSelection(false);
     }
   }
 
-  async function defineSel() {
-    if (!sel) return;
-    const word = sel.text.split(/\s+/)[0]!.replace(/[^\p{L}'-]/gu, "");
-    setDefine({ word, text: "Looking it up…" });
+  async function defineWord(value = defineQuery) {
+    const word = value.trim().split(/\s+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
+    if (!word) {
+      setDefine({ word: "", text: "Enter a word to look up.", loading: false });
+      return;
+    }
+    setDefineQuery(word);
+    setDefine({ word, text: "Looking it up…", loading: true });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
-      const j = (await r.json()) as Array<{
+      const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal: controller.signal });
+      if (!r.ok) {
+        setDefine({ word, text: r.status === 404 ? "No definition found for this word." : "The dictionary is unavailable right now. Try again in a moment.", loading: false });
+        return;
+      }
+      const payload: unknown = await r.json();
+      const entries = Array.isArray(payload) ? payload as Array<{
+        phonetic?: string;
+        phonetics?: Array<{ text?: string }>;
         meanings?: Array<{ partOfSpeech?: string; definitions?: Array<{ definition?: string }> }>;
-      }>;
-      const m = Array.isArray(j) ? j[0]?.meanings?.[0] : undefined;
-      const d = m?.definitions?.[0]?.definition;
-      setDefine({ word, text: d ? `${m?.partOfSpeech ? `(${m.partOfSpeech}) ` : ""}${d}` : "No definition found." });
+      }> : [];
+      const entry = entries[0];
+      const lines = (entry?.meanings ?? []).flatMap((meaning) =>
+        (meaning.definitions ?? []).slice(0, 2).map((definition) =>
+          `${meaning.partOfSpeech ? `(${meaning.partOfSpeech}) ` : ""}${definition.definition ?? ""}`,
+        ),
+      ).filter(Boolean).slice(0, 4);
+      const pronunciation = entry?.phonetic ?? entry?.phonetics?.find((item) => item.text)?.text;
+      const text = lines.length ? `${pronunciation ? `${pronunciation}\n` : ""}${lines.join("\n\n")}` : "No definition found for this word.";
+      setDefine({ word, text, loading: false });
     } catch {
-      setDefine({ word, text: "Couldn't reach the dictionary." });
+      setDefine({ word, text: controller.signal.aborted ? "The lookup timed out. Check your connection and try again." : "Couldn't reach the dictionary. Check your connection and try again.", loading: false });
+    } finally {
+      window.clearTimeout(timeout);
     }
   }
 
@@ -295,6 +341,7 @@ function Reader() {
     if (!sel) return;
     setQuery(sel.text.slice(0, 120));
     setSearchOpen(true);
+    clearSelection();
   }
 
   function onMarkClick(e: MouseEvent) {
@@ -460,7 +507,7 @@ function Reader() {
   }, [book?.id, current?.id, index, chapters.length, slug, saveMeta, markChapter, qc]);
 
   function go(next: number) {
-    setSel(null);
+    clearSelection();
     setRemoving(null);
     setIndex(next);
     window.scrollTo({ top: 0 });
@@ -812,48 +859,46 @@ function Reader() {
         </div>
       </aside>
 
-      {/* Selection toolbar — buttons never take focus, so the selection stays */}
+      {/* A fixed reading tray keeps the passage visible while selection tools are used. */}
       {sel && (
-        <div
-          className="fixed z-50"
-          style={{ left: sel.x, top: Math.max(sel.y, 64), transform: "translate(-50%, -125%)" }}
-          onPointerDown={(e) => e.preventDefault()}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <div className="flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-1.5 text-ink shadow-lg">
-            <Highlighter className="ml-1 size-3.5 text-ink-soft" />
-            {["rose", "amber", "sage", "sky"].map((c) => (
-              <button
-                key={c}
-                onClick={() => keep(c)}
-                aria-label={`Highlight ${c}`}
-                className="size-6 rounded-full border border-line transition-transform hover:scale-110"
-                style={{ background: `var(--hl-${c})` }}
-              />
-            ))}
-            <span className="mx-1 h-5 w-px bg-line" />
-            <button onClick={copySel} aria-label="Copy" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
-              <Copy className="size-3.5" />
-            </button>
-            <button onClick={defineSel} aria-label="Define" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
-              <BookA className="size-3.5" />
-            </button>
-            <button onClick={searchSel} aria-label="Search the book" className="grid size-7 place-items-center rounded-full hover:bg-paper-deep">
-              <Search className="size-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {define && (
-        <div className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-[460px] animate-fade rounded-2xl border border-line bg-paper p-4 text-ink shadow-xl">
+        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] mx-auto max-h-[55vh] max-w-[560px] overflow-y-auto rounded-2xl border border-line bg-paper/95 p-4 text-ink shadow-xl backdrop-blur-xl sm:p-5">
           <div className="flex items-start justify-between gap-3">
-            <p className="font-display text-lg italic">{define.word}</p>
-            <button onClick={() => setDefine(null)} aria-label="Close" className="text-ink-soft hover:text-ink">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">Selected passage</p>
+              <blockquote className="mt-1 line-clamp-3 border-l-2 border-pencil-soft pl-3 font-display text-sm leading-relaxed">“{sel.text}”</blockquote>
+            </div>
+            <button onPointerDown={preserveNativeSelection} onClick={clearSelection} aria-label="Close selection tools" className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-paper-deep hover:text-ink">
               <X className="size-4" />
             </button>
           </div>
-          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{define.text}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft">Mark</span>
+            {(["rose", "amber", "sage", "sky"] as const).map((c) => (
+              <button key={c} onPointerDown={preserveNativeSelection} onClick={() => keep(c)} aria-label={`Highlight ${c}`} className="size-7 rounded-full border border-line ring-offset-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ background: `var(--hl-${c})` }} />
+            ))}
+            <span className="mx-1 h-6 w-px bg-line" />
+            <Button variant="outline" size="sm" onPointerDown={preserveNativeSelection} onClick={copySel}>
+              {copiedSelection ? <CheckCircle2 /> : <Copy />}{copiedSelection ? "Copied" : "Copy"}
+            </Button>
+            <Button variant="outline" size="sm" onPointerDown={preserveNativeSelection} onClick={() => {
+              const first = sel.text.split(/\s+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
+              setDefineQuery(first);
+              setDefine({ word: first, text: "Enter a word to look up.", loading: false });
+              if (first) void defineWord(first);
+            }}>
+              <BookA /> Define
+            </Button>
+            <Button variant="outline" size="sm" onPointerDown={preserveNativeSelection} onClick={searchSel}><Search /> Search</Button>
+          </div>
+          {define && (
+            <div className="mt-3 border-t border-line pt-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <Input aria-label="Dictionary word" value={defineQuery} onChange={(event) => setDefineQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void defineWord(); }} placeholder="Enter a word" />
+                <Button onClick={() => void defineWord()} disabled={define.loading || !defineQuery.trim()}>{define.loading ? <Loader2 className="animate-spin" /> : <Search />} Look up</Button>
+              </div>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-soft" aria-live="polite">{define.text}</p>
+            </div>
+          )}
         </div>
       )}
 

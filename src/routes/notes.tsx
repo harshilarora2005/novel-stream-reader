@@ -7,6 +7,7 @@ import { listNotes, createNote, updateNote, deleteNote, type NoteRow } from "@/l
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TabBar } from "@/components/TabBar";
 
 export const Route = createFileRoute("/notes")({
   head: () => ({
@@ -131,8 +132,8 @@ function Notes() {
   if (!ready) return <div className="min-h-screen bg-paper" />;
 
   return (
-    <main className="min-h-screen bg-paper font-body text-ink">
-      <section className="mx-auto max-w-[820px] px-5 pb-24 pt-7 sm:px-6 sm:pt-12">
+    <main className="min-h-screen bg-paper pb-32 font-body text-ink md:pb-16">
+      <section className="mx-auto max-w-[820px] px-5 pb-8 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:pt-12">
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/library"
@@ -279,6 +280,7 @@ function Notes() {
           )}
         </div>
       </section>
+      <TabBar tab="notes" />
     </main>
   );
 }
