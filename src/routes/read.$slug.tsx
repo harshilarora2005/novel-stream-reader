@@ -13,7 +13,6 @@ import {
   X,
   CheckCircle2,
   Circle,
-  Highlighter,
   Copy,
   BookA,
   Loader2,
@@ -241,8 +240,6 @@ function Reader() {
       document.removeEventListener("selectionchange", onChange);
     };
   }, []);
-  function captureSelection() {}
-
   const [define, setDefine] = useState<{ word: string; text: string; loading: boolean } | null>(null);
   const [defineQuery, setDefineQuery] = useState("");
 
