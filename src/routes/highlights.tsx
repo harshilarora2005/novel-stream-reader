@@ -12,6 +12,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TabBar } from "@/components/TabBar";
 
 export const Route = createFileRoute("/highlights")({
   head: () => ({
@@ -131,8 +132,8 @@ function Highlights() {
   if (!ready) return <div className="min-h-screen bg-paper" />;
 
   return (
-    <main className="min-h-screen bg-paper font-body text-ink">
-      <section className="mx-auto max-w-[820px] px-5 pb-24 pt-7 sm:px-6 sm:pt-12">
+    <main className="min-h-screen bg-paper pb-32 font-body text-ink md:pb-16">
+      <section className="mx-auto max-w-[820px] px-5 pb-8 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:pt-12">
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/library"
@@ -143,13 +144,13 @@ function Highlights() {
           <p className="label shrink-0 text-tint">Highlights</p>
         </div>
 
-        <h1 className="mt-6 max-w-[18ch] text-balance font-display text-4xl tracking-tight">
-          Lines worth keeping.
-        </h1>
-        <p className="mt-3 max-w-[52ch] text-pretty text-[15px] text-ink-soft">
-          Every passage you've marked across all your books, with room for a thought next to each
-          one. Tap any highlight while reading to remove it here later.
-        </p>
+        <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-tint">Your reading margins</p>
+            <h1 className="mt-2 max-w-[18ch] text-balance font-display text-4xl">Lines worth keeping.</h1>
+          </div>
+          <p className="font-mono text-xs text-ink-soft">{visible.length} {visible.length === 1 ? "mark" : "marks"}</p>
+        </div>
 
         <div className="mt-7 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <div className="relative min-w-0">
@@ -171,7 +172,7 @@ function Highlights() {
           </Button>
         </div>
 
-        <div className="mt-7 space-y-3">
+        <div className="mt-5 space-y-3">
           {hlsQuery.isLoading && (
             <p className="font-mono text-[11px] text-ink-soft">Opening your highlights…</p>
           )}
@@ -195,17 +196,18 @@ function Highlights() {
           {visible.map((r) => (
             <article
               key={r.id}
-              className="min-w-0 rounded-xl border border-line p-4 transition-colors hover:border-inkline"
+              className="min-w-0 overflow-hidden rounded-xl border border-line bg-paper-deep/20 transition-colors hover:border-inkline"
             >
-              <blockquote className="border-l-2 border-pencil-soft pl-3 font-display text-[17px] leading-relaxed text-pretty">
-                “{r.text}”
-              </blockquote>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="grid grid-cols-[4px_minmax(0,1fr)]">
+                <span aria-hidden="true" className={`bg-${r.color === "amber" ? "tint" : r.color === "sage" ? "tint" : "pencil"}`} />
+                <div className="min-w-0 p-4">
+                  <blockquote className="font-display text-[17px] leading-relaxed text-pretty">“{r.text}”</blockquote>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <Link
                   to="/read/$slug"
                   params={{ slug: r.book_slug }}
                   search={{ ch: r.chapter_n }}
-                  className="min-w-0 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft transition-colors hover:text-ink"
+                  className="min-w-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft transition-colors hover:text-ink"
                 >
                   <span className="truncate">
                     {r.book_title} · ch {r.chapter_n}
@@ -266,10 +268,13 @@ function Highlights() {
                   </p>
                 )
               )}
+                </div>
+              </div>
             </article>
           ))}
         </div>
       </section>
+      <TabBar tab="marks" />
     </main>
   );
 }
