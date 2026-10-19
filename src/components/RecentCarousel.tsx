@@ -58,7 +58,7 @@ export function RecentCarousel({ books }: { books: BookRow[] }) {
   const companions = books.slice(1, 3);
 
   return (
-    <section className="mx-auto max-w-[960px] py-8" aria-label="Recently read">
+    <section className="mx-auto max-w-[1180px] py-8" aria-label="Recently read">
       <div className="hidden lg:block px-8">
         <div className="mb-5 flex items-end justify-between border-b border-line pb-3">
           <div>
