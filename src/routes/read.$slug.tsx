@@ -214,32 +214,37 @@ function Reader() {
     return html;
   }, [richHtml, chHls]);
 
-  // Keep a selected passage pinned while the reader tray is used. Touch menus
-  // can collapse the browser selection even though the reader action is valid.
+  // Capture selection only after the user's gesture ends. Polling selectionchange
+  // races native selection handles and makes touch selection feel truncated.
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    const onChange = () => {
-      clearTimeout(t);
-      t = setTimeout(() => {
-        const s = window.getSelection();
-        const text = s?.toString().trim() ?? "";
+    const captureAfterGesture = () => {
+      requestAnimationFrame(() => {
+        const nativeSelection = window.getSelection();
+        const text = nativeSelection?.toString().trim() ?? "";
         const root = document.querySelector("[data-reading-body]");
-        if (!s || s.isCollapsed || text.length < 2 || !s.rangeCount || !root?.contains(s.anchorNode)) {
+        if (!nativeSelection || nativeSelection.isCollapsed || text.length < 2 ||
+          !nativeSelection.rangeCount || !root?.contains(nativeSelection.anchorNode) ||
+          !root.contains(nativeSelection.focusNode)) {
+          // A collapsed native range during tray interaction must not dismiss
+          // the captured passage. The reader closes it explicitly.
           if (!selectionPinned.current) setSel(null);
           return;
         }
-        const range = s.getRangeAt(0).cloneRange();
-        selectionRange.current = range;
+        if (selectionPinned.current && sel?.text === text) return;
+        selectionRange.current = nativeSelection.getRangeAt(0).cloneRange();
         selectionPinned.current = true;
         setSel({ x: 0, y: 0, text });
-      }, 100);
+      });
     };
-    document.addEventListener("selectionchange", onChange);
+    document.addEventListener("pointerup", captureAfterGesture);
+    document.addEventListener("touchend", captureAfterGesture, { passive: true });
+    document.addEventListener("keyup", captureAfterGesture);
     return () => {
-      clearTimeout(t);
-      document.removeEventListener("selectionchange", onChange);
+      document.removeEventListener("pointerup", captureAfterGesture);
+      document.removeEventListener("touchend", captureAfterGesture);
+      document.removeEventListener("keyup", captureAfterGesture);
     };
-  }, []);
+  }, [sel?.text]);
   const [define, setDefine] = useState<{ word: string; text: string; loading: boolean } | null>(null);
   const [defineQuery, setDefineQuery] = useState("");
 
@@ -341,7 +346,6 @@ function Reader() {
     if (!sel) return;
     setQuery(sel.text.slice(0, 120));
     setSearchOpen(true);
-    clearSelection();
   }
 
   function onMarkClick(e: MouseEvent) {

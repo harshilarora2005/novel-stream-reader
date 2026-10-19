@@ -278,6 +278,11 @@
   color: var(--pencil);
 }
 
+.reading-body ::selection {
+  background: var(--pencil-soft);
+  color: var(--ink);
+}
+
 /* Highlight colours */
 mark[data-hl] { background: var(--hl-rose); color: inherit; border-radius: 2px; cursor: pointer; }
 mark[data-c="amber"] { background: var(--hl-amber); }
