@@ -325,6 +325,10 @@ function Reader() {
       setDefine({ word: "", text: "Enter a word to look up.", loading: false });
       return;
     }
+    if (!/^[\p{L}]+(?:['’\-][\p{L}]+)*$/u.test(word)) {
+      setDefine({ word, text: "Enter one word using letters, apostrophes, or hyphens.", loading: false });
+      return;
+    }
     setDefineQuery(word);
     setDefine({ word, text: "Looking it up…", loading: true });
     try {
