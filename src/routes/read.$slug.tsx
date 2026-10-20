@@ -580,7 +580,7 @@ function Reader() {
       <div className="grid min-h-screen place-items-center bg-paper text-center text-ink">
         <div>
           <p className="font-display text-2xl">That book isn't on your shelf</p>
-          <Link to="/library" className="mt-4 inline-block text-sm text-ink-soft underline">
+          <Link to="/library" search={{ tab: "shelf" }} className="mt-4 inline-block text-sm text-ink-soft underline">
             Back to library
           </Link>
         </div>
