@@ -32,6 +32,7 @@ import {
   listBookHighlights,
   setHighlightColor,
 } from "@/lib/highlights.functions";
+import { lookupDictionaryWord } from "@/lib/dictionary.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
@@ -95,6 +96,7 @@ function Reader() {
   const findText = useServerFn(searchBookText);
   const fixChapter = useServerFn(fixChapterSpacing);
   const recolorHl = useServerFn(setHighlightColor);
+  const lookupWord = useServerFn(lookupDictionaryWord);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -318,40 +320,30 @@ function Reader() {
   }
 
   async function defineWord(value = defineQuery) {
-    const word = value.trim().split(/\s+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
+    const word = value.trim();
     if (!word) {
       setDefine({ word: "", text: "Enter a word to look up.", loading: false });
       return;
     }
     setDefineQuery(word);
     setDefine({ word, text: "Looking it up…", loading: true });
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal: controller.signal });
-      if (!r.ok) {
-        setDefine({ word, text: r.status === 404 ? "No definition found for this word." : "The dictionary is unavailable right now. Try again in a moment.", loading: false });
+      const result = await lookupWord({ data: { word } });
+      if (result.status === "not-found") {
+        setDefine({ word, text: `No definition found for “${word}”.`, loading: false });
         return;
       }
-      const payload: unknown = await r.json();
-      const entries = Array.isArray(payload) ? payload as Array<{
-        phonetic?: string;
-        phonetics?: Array<{ text?: string }>;
-        meanings?: Array<{ partOfSpeech?: string; definitions?: Array<{ definition?: string }> }>;
-      }> : [];
-      const entry = entries[0];
-      const lines = (entry?.meanings ?? []).flatMap((meaning) =>
-        (meaning.definitions ?? []).slice(0, 2).map((definition) =>
-          `${meaning.partOfSpeech ? `(${meaning.partOfSpeech}) ` : ""}${definition.definition ?? ""}`,
-        ),
-      ).filter(Boolean).slice(0, 4);
-      const pronunciation = entry?.phonetic ?? entry?.phonetics?.find((item) => item.text)?.text;
-      const text = lines.length ? `${pronunciation ? `${pronunciation}\n` : ""}${lines.join("\n\n")}` : "No definition found for this word.";
+      if (result.status === "unavailable") {
+        setDefine({ word, text: "The dictionary is unavailable right now. Check your connection and try again.", loading: false });
+        return;
+      }
+      const lines = result.definitions.map(({ partOfSpeech, definition }) =>
+        `${partOfSpeech ? `(${partOfSpeech}) ` : ""}${definition}`,
+      );
+      const text = `${result.pronunciation ? `${result.pronunciation}\n` : ""}${lines.join("\n\n")}`;
       setDefine({ word, text, loading: false });
     } catch {
-      setDefine({ word, text: controller.signal.aborted ? "The lookup timed out. Check your connection and try again." : "Couldn't reach the dictionary. Check your connection and try again.", loading: false });
-    } finally {
-      window.clearTimeout(timeout);
+      setDefine({ word, text: "Couldn't reach the dictionary. Check your connection and try again.", loading: false });
     }
   }
 
