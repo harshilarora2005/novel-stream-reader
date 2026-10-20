@@ -137,6 +137,7 @@ function Notes() {
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/library"
+            search={{ tab: "shelf" }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft transition-colors hover:border-inkline hover:text-ink"
           >
             <ArrowLeft className="size-3.5" /> Library

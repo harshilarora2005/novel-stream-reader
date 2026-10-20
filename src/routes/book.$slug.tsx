@@ -333,7 +333,7 @@ function BookDetail() {
   }
 
   if (!ready || q.isLoading || (!q.data && q.isFetching)) return <main className="min-h-screen bg-paper" />;
-  if (!q.data || !draft) return <main className="grid min-h-screen place-items-center bg-paper px-5 text-center"><div><p className="font-display text-2xl">That book isn't on your shelf</p><Link to="/library" className="mt-4 inline-block text-sm text-ink-soft underline">Back to library</Link></div></main>;
+  if (!q.data || !draft) return <main className="grid min-h-screen place-items-center bg-paper px-5 text-center"><div><p className="font-display text-2xl">That book isn't on your shelf</p><Link to="/library" search={{ tab: "shelf" }} className="mt-4 inline-block text-sm text-ink-soft underline">Back to library</Link></div></main>;
 
   const { book, chapters } = q.data;
   const totalWords = chapters.reduce((sum, chapter) => sum + chapter.words, 0);
@@ -366,7 +366,7 @@ function BookDetail() {
     <main className="min-h-screen overflow-x-hidden bg-paper font-body text-ink lg:p-6">
       <div className="mx-auto min-h-screen w-full max-w-[1320px] overflow-hidden border-line bg-background lg:min-h-[calc(100vh-3rem)] lg:rounded-xl lg:border lg:shadow-[0_24px_70px_color-mix(in_oklab,var(--color-ink)_12%,transparent)]">
         <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-4 py-3 sm:px-6 lg:px-8">
-          <Link to="/library" className="flex min-w-0 items-center gap-2 text-xs font-bold text-ink-soft hover:text-ink"><ArrowLeft className="size-4 shrink-0" /> <span className="truncate">Back to library</span></Link>
+          <Link to="/library" search={{ tab: "shelf" }} className="flex min-w-0 items-center gap-2 text-xs font-bold text-ink-soft hover:text-ink"><ArrowLeft className="size-4 shrink-0" /> <span className="truncate">Back to library</span></Link>
           <ThemeToggle />
         </header>
 
