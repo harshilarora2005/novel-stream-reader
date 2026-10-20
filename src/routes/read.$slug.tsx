@@ -232,6 +232,7 @@ function Reader() {
         }
         if (selectionPinned.current && sel?.text === text) return;
         selectionRange.current = nativeSelection.getRangeAt(0).cloneRange();
+        paintPinned(selectionRange.current);
         selectionPinned.current = true;
         setSel({ x: 0, y: 0, text });
       });
@@ -248,9 +249,21 @@ function Reader() {
   const [define, setDefine] = useState<{ word: string; text: string; loading: boolean } | null>(null);
   const [defineQuery, setDefineQuery] = useState("");
 
+  // Paint the captured passage with the CSS Custom Highlight API so it stays
+  // visible even when the browser drops the native selection.
+  function paintPinned(range: Range | null) {
+    const reg = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> } | undefined)?.highlights;
+    const HL = (globalThis as unknown as { Highlight?: new (r: Range) => unknown }).Highlight;
+    if (!reg || !HL) return;
+    if (range) reg.set("pinned-selection", new HL(range));
+    else reg.delete("pinned-selection");
+  }
+  useEffect(() => () => paintPinned(null), []);
+
   function clearSelection() {
     selectionPinned.current = false;
     selectionRange.current = null;
+    paintPinned(null);
     setSel(null);
     setDefine(null);
     window.getSelection()?.removeAllRanges();
