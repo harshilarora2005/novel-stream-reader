@@ -11,3 +11,4 @@
 
 - Treat `books.progress` as the percentage of chapters marked read; chapter read/delete actions must recalculate it and refresh library data so all surfaces stay consistent.
 - Capture reader text selection after pointer, touch, or keyboard gestures finish; avoid continuous selection polling so native selection handles remain usable.
+- Proxy public dictionary lookups through a validated server function because browser cross-origin requests to the dictionary are blocked.
