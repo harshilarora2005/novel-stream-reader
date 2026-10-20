@@ -21,6 +21,7 @@
 - [ ] Import activity history
 - [ ] Keep glass navigation visible and selected on Marks and Notes
 - [ ] Stabilize reader text selection and selection actions
-- [ ] Make dictionary lookup dependable and redesign the Marks screen
+- [x] Make dictionary lookup dependable through a server-side request
+- [ ] Redesign the Marks screen
 - [x] Keep native reader text selection stable until explicitly dismissed
 - [x] Replace the wide-screen recent carousel with a three-book reading spread
