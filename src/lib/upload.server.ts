@@ -16,8 +16,14 @@ const KEEP = new Set([
 function clean(text: string): string[] {
   return text
     .split(/\n{1,}/)
-    .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
+    .map((l) => stripBad(l).replace(/[ \t\u00a0]+/g, " ").trim())
     .filter((l) => l.length > 0);
+}
+
+/** Null bytes and stray control characters are rejected by the database. */
+function stripBad(s: string) {
+  // eslint-disable-next-line no-control-regex
+  return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "");
 }
 
 function countWords(paragraphs: string[]) {
@@ -80,7 +86,7 @@ export function parseTextBook(text: string, fallbackTitle: string): UploadedBook
   const normalized = text.replace(/\r\n?/g, "\n");
   const lines = normalized.split("\n");
   const headingAt: number[] = [];
-  const heading = /^\s{0,4}(chapter|chap\.?|ch\.?|episode|part)\s+([0-9]+|[ivxlc]+)\b.{0,80}$/i;
+  const heading = /^\s{0,4}(?:#{1,6}\s*)?(chapter|chap\.?|ch\.?|episode|part)\s+([0-9]+|[ivxlc]+)\b.{0,80}$/i;
   lines.forEach((line, i) => {
     if (heading.test(line.trim()) && line.trim().length < 90) headingAt.push(i);
   });
@@ -89,14 +95,20 @@ export function parseTextBook(text: string, fallbackTitle: string): UploadedBook
   if (headingAt.length >= 2) {
     for (const [idx, start] of headingAt.entries()) {
       const end = headingAt[idx + 1] ?? lines.length;
-      const title = lines[start]!.trim();
+      const title = lines[start]!.trim().replace(/^#{1,6}\s*/, "");
       const body = lines.slice(start + 1, end).join("\n");
       const chapter = paragraphsToChapter(title, body);
       if (chapter.words > 0) chapters.push(chapter);
     }
   }
   if (chapters.length === 0) chapters.push(paragraphsToChapter(fallbackTitle, normalized));
-  return { title: fallbackTitle, author: "Unknown", chapters };
+  // Markdown front matter: "# Title" and "*Author: Name*" near the top.
+  const head = lines.slice(0, 20);
+  const mdTitle = head.find((l) => /^#\s+\S/.test(l))?.replace(/^#\s+/, "").trim();
+  const mdAuthor = head
+    .map((l) => l.match(/^[*_]*\s*(?:author|by)\s*:?\s*(.+?)\s*[*_]*$/i)?.[1])
+    .find(Boolean);
+  return { title: mdTitle || fallbackTitle, author: mdAuthor || "Unknown", chapters };
 }
 
 /** Read an EPUB: spine order from the OPF, one chapter per document. */
@@ -380,7 +392,9 @@ function reflow(lines: PdfLine[], pageRight: Map<number, number>) {
   return paragraphs;
 }
 
-function chapterFrom(title: string, paragraphs: string[]): UploadedChapter {
+function chapterFrom(title: string, rawParagraphs: string[]): UploadedChapter {
+  const paragraphs = rawParagraphs.map(stripBad).filter((p) => p.trim());
+  title = stripBad(title);
   return {
     title: title.trim() || "Chapter",
     paragraphs,
