@@ -25,3 +25,5 @@
 - [ ] Redesign the Marks screen
 - [x] Keep native reader text selection stable until explicitly dismissed
 - [x] Replace the wide-screen recent carousel with a three-book reading spread
+- [ ] Diagnose and fix dictionary lookup in the reader
+- [ ] Reproduce and diagnose reader text selection disappearing
