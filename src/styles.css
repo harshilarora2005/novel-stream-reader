@@ -283,10 +283,24 @@
   color: var(--ink);
 }
 
+:root { --pin-select: oklch(0.86 0.15 85 / 0.75); }
+.dark, .night { --pin-select: oklch(0.62 0.13 75 / 0.6); }
+
 ::highlight(pinned-selection) {
-  background-color: var(--pencil-soft);
+  background-color: var(--pin-select);
   color: var(--ink);
 }
+
+/* Fallback overlay for browsers without the Custom Highlight API. */
+.pin-rect {
+  position: absolute;
+  pointer-events: none;
+  background: var(--pin-select);
+  mix-blend-mode: multiply;
+  border-radius: 2px;
+  z-index: 1;
+}
+.dark .pin-rect, .night .pin-rect { mix-blend-mode: screen; }
 
 /* Highlight colours */
 mark[data-hl] { background: var(--hl-rose); color: inherit; border-radius: 2px; cursor: pointer; }
