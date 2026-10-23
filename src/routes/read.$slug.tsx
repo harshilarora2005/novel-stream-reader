@@ -256,11 +256,33 @@ function Reader() {
   function paintPinned(range: Range | null) {
     const reg = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> } | undefined)?.highlights;
     const HL = (globalThis as unknown as { Highlight?: new (r: Range) => unknown }).Highlight;
-    if (!reg || !HL) return;
-    if (range) reg.set("pinned-selection", new HL(range));
-    else reg.delete("pinned-selection");
+    if (reg && HL) {
+      if (range) reg.set("pinned-selection", new HL(range));
+      else reg.delete("pinned-selection");
+      return;
+    }
+    // Fallback: draw overlay boxes over the passage's line rectangles.
+    document.querySelectorAll(".pin-rect").forEach((n) => n.remove());
+    if (!range) return;
+    for (const r of Array.from(range.getClientRects())) {
+      if (r.width < 1) continue;
+      const el = document.createElement("div");
+      el.className = "pin-rect";
+      el.style.left = `${r.left + window.scrollX}px`;
+      el.style.top = `${r.top + window.scrollY}px`;
+      el.style.width = `${r.width}px`;
+      el.style.height = `${r.height}px`;
+      document.body.appendChild(el);
+    }
   }
   useEffect(() => () => paintPinned(null), []);
+  // Re-anchor the fallback overlay when layout shifts.
+  useEffect(() => {
+    if (!sel) return;
+    const repaint = () => selectionRange.current && paintPinned(selectionRange.current);
+    window.addEventListener("resize", repaint);
+    return () => window.removeEventListener("resize", repaint);
+  }, [sel]);
 
   function clearSelection() {
     selectionPinned.current = false;
