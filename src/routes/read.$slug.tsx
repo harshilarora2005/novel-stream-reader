@@ -320,7 +320,7 @@ function Reader() {
   }
 
   async function defineWord(value = defineQuery) {
-    const word = value.trim();
+    const word = value.replace(/[‘’ʼ]/g, "'").trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").replace(/'s$/i, "").toLowerCase();
     if (!word) {
       setDefine({ word: "", text: "Enter a word to look up.", loading: false });
       return;
