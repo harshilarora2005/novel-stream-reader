@@ -12,3 +12,5 @@
 - Treat `books.progress` as the percentage of chapters marked read; chapter read/delete actions must recalculate it and refresh library data so all surfaces stay consistent.
 - Capture reader text selection after pointer, touch, or keyboard gestures finish; avoid continuous selection polling so native selection handles remain usable.
 - Proxy public dictionary lookups through a validated server function because browser cross-origin requests to the dictionary are blocked.
+- Resolve resume chapter and position together using the newest device/remote timestamp; keep paragraph-based tracking and seed it before enabling saves to avoid overwriting restored positions.
+- Save reading positions through the authenticated raw reading-position route with keepalive and timestamp ordering; RPC calls can be terminated when a mobile app backgrounds.
