@@ -525,8 +525,7 @@ function Reader() {
       latest = { bookId, n, pos: scrollFrac.current, t: Date.now() };
       try { localStorage.setItem(localKey, JSON.stringify(latest)); } catch { /* storage unavailable */ }
     };
-    const push = () => {
-      capture();
+    const send = () => {
       const token = accessToken.current;
       const signature = `${n}:${latest.pos}`;
       if (!token || signature === lastSent) return;
@@ -540,6 +539,7 @@ function Reader() {
         else void qc.invalidateQueries({ queryKey: ["books"] });
       }).catch(() => { lastSent = ""; });
     };
+    const push = () => { capture(); send(); };
     persistPosition.current = push;
     const onScroll = () => { if (posReady.current) capture(); };
     const onHide = () => { if (document.visibilityState === "hidden") push(); };
@@ -553,7 +553,7 @@ function Reader() {
       window.removeEventListener("pagehide", push);
       document.removeEventListener("visibilitychange", onHide);
       // Do not read the next chapter's DOM from an old chapter's cleanup.
-      if (posReady.current) push();
+      if (posReady.current) send();
       persistPosition.current = null;
     };
   }, [book?.id, current?.id, localKey, qc]);

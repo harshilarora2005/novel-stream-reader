@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Make mobile resume local-first, preserve restored positions, and save on app hide
+- [x] Make mobile resume local-first, preserve restored positions, and save on app hide
 
 - [x] Replace Continue Reading with the selected two-book stack using real covers
 - [x] Add instant library search and sorting
