@@ -15,7 +15,7 @@ describe("mobile reading resume", () => {
     expect(resolveReadingPosition(book, chapters, local, 1)).toEqual({ n: 1, pos: 0 });
   });
   test("deleted chapter and another book's local position cannot be resumed", () => {
-    expect(resolveReadingPosition(book, chapters, { ...local, n: 9 })).n).toBe(1);
+    expect(resolveReadingPosition(book, chapters, { ...local, n: 9 }).n).toBe(1);
     expect(parseReadingPosition(JSON.stringify({ ...local, bookId: "book-b" }), book.id)).toBeNull();
   });
   test("corrupt or out-of-range saved positions are rejected", () => {

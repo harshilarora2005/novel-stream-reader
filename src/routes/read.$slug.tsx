@@ -21,7 +21,6 @@ import {
   getBook,
   getChapter,
   deleteChapter,
-  updateBookMeta,
   updateChapterMeta,
   searchBookText,
   fixChapterSpacing,
@@ -34,6 +33,7 @@ import {
 } from "@/lib/highlights.functions";
 import { lookupDictionaryWord } from "@/lib/dictionary.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { parseReadingPosition, resolveReadingPosition, readingBlocks } from "@/lib/reading-position";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
 import { useReadingTimer } from "@/lib/use-reading-timer";
@@ -84,11 +84,13 @@ function Reader() {
   const [copiedSelection, setCopiedSelection] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; x: number; y: number } | null>(null);
   const started = useRef(false);
+  const [resume, setResume] = useState<{ n: number; pos: number } | null>(null);
+  const accessToken = useRef<string | null>(null);
+  const persistPosition = useRef<(() => void) | null>(null);
 
   const fetchBook = useServerFn(getBook);
   const fetchChapter = useServerFn(getChapter);
   const dropChapter = useServerFn(deleteChapter);
-  const saveMeta = useServerFn(updateBookMeta);
   const markChapter = useServerFn(updateChapterMeta);
   const saveHl = useServerFn(addHighlight);
   const dropHl = useServerFn(deleteHighlight);
@@ -101,8 +103,12 @@ function Reader() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       if (!data.session) navigate({ to: "/", replace: true });
-      else setReady(true);
+      else { accessToken.current = data.session.access_token; setReady(true); }
     });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      accessToken.current = session?.access_token ?? null;
+    });
+    return () => subscription.unsubscribe();
   }, [navigate]);
 
   const bookQuery = useQuery({
@@ -120,17 +126,23 @@ function Reader() {
   useEffect(() => {
     if (!book || started.current || chapters.length === 0) return;
     started.current = true;
-    const wanted = ch && chapters.some((c) => c.n === ch) ? ch : book.current_chapter;
-    const i = chapters.findIndex((c) => c.n === wanted);
+    let local = null;
+    try { local = parseReadingPosition(localStorage.getItem(`marginal-pos:${slug}`), book.id); } catch { /* storage unavailable */ }
+    const place = resolveReadingPosition(book, chapters, local, ch);
+    setResume(place);
+    const i = chapters.findIndex((c) => c.n === place.n);
     setIndex(i >= 0 ? i : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book, chapters]);
 
-  const current = chapters[Math.min(index, chapters.length - 1)];
+  const current = resume ? chapters[Math.min(index, chapters.length - 1)] : undefined;
 
   const chapterQuery = useQuery({
     queryKey: ["chapter", book?.id, current?.n],
-    queryFn: () => fetchChapter({ data: { bookId: book!.id, n: current!.n } }),
+    queryFn: () => {
+      if (!book || !current) throw new Error("Chapter unavailable");
+      return fetchChapter({ data: { bookId: book.id, n: current.n } });
+    },
     enabled: Boolean(book && current),
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
@@ -139,11 +151,12 @@ function Reader() {
   // Warm the neighbouring chapters so turning the page is instant.
   useEffect(() => {
     if (!book || chapters.length === 0) return;
-    const neighbours = [chapters[index + 1], chapters[index + 2], chapters[index - 1]].filter(Boolean);
+    const neighbours = [chapters[index + 1], chapters[index + 2], chapters[index - 1]];
     for (const c of neighbours) {
+      if (!c) continue;
       void qc.prefetchQuery({
-        queryKey: ["chapter", book.id, c!.n],
-        queryFn: () => fetchChapter({ data: { bookId: book.id, n: c!.n } }),
+        queryKey: ["chapter", book.id, c.n],
+        queryFn: () => fetchChapter({ data: { bookId: book.id, n: c.n } }),
         staleTime: 30 * 60 * 1000,
       });
     }
@@ -164,7 +177,10 @@ function Reader() {
   // Highlights saved in this book, filtered to the open chapter.
   const hlQuery = useQuery({
     queryKey: ["book-highlights", book?.id],
-    queryFn: () => fetchBookHls({ data: { bookId: book!.id } }),
+    queryFn: () => {
+      if (!book) throw new Error("Book unavailable");
+      return fetchBookHls({ data: { bookId: book.id } });
+    },
     enabled: Boolean(book),
     staleTime: 60 * 1000,
   });
@@ -383,7 +399,8 @@ function Reader() {
     if (!window.getSelection()?.isCollapsed) return;
     const mark = (e.target as HTMLElement).closest("mark[data-hl]");
     if (!mark) return;
-    setRemoving({ id: mark.getAttribute("data-hl")!, x: e.clientX, y: e.clientY });
+    const id = mark.getAttribute("data-hl");
+    if (id) setRemoving({ id, x: e.clientX, y: e.clientY });
   }
 
   async function recolor(id: string, color: string) {
@@ -436,18 +453,19 @@ function Reader() {
 
 
 
-  // Position is stored as a fraction of *paragraphs* (not pixels), so it
-  // survives font, width and image reflows on phones.
+  // Track actual text blocks inside formatted chapters, not their wrapper.
   const blocks = () => {
     const body = document.querySelector("[data-reading-body]");
-    return body ? (Array.from(body.children) as HTMLElement[]) : [];
+    return body ? readingBlocks(body) : [];
   };
   const readPos = () => {
     const els = blocks();
     if (!els.length) return 0;
     const line = window.innerHeight * 0.15;
     for (let i = 0; i < els.length; i++) {
-      const r = els[i]!.getBoundingClientRect();
+      const el = els[i];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
       if (r.bottom > line) {
         const within = r.height > 0 ? Math.min(1, Math.max(0, (line - r.top) / r.height)) : 0;
         return Math.min(0.9999, (i + within) / els.length);
@@ -456,96 +474,112 @@ function Reader() {
     return 0.9999;
   };
   const localKey = `marginal-pos:${slug}`;
-
-  // Restore the exact place when reopening the last-read chapter.
-  const restored = useRef(false);
+  const restoredChapter = useRef<string | null>(null);
   const posReady = useRef(false);
+  const scrollFrac = useRef(0);
+
+  // Seed the tracker before any sync can run, and cancel old reflow retries.
   useEffect(() => {
-    if (restored.current || !book || !current || chapterQuery.isLoading) return;
-    restored.current = true;
-    let pos = current.n === book.current_chapter ? book.scroll_pos : 0;
-    try {
-      const l = JSON.parse(localStorage.getItem(localKey) || "null");
-      if (l && l.n === current.n && (!book.last_read_at || l.t >= Date.parse(book.last_read_at) - 5000)) pos = l.pos;
-    } catch { /* ignore */ }
-    if (!(pos > 0)) { posReady.current = true; return; }
+    if (!current || !resume || !chapterQuery.data || chapterQuery.isLoading ||
+      restoredChapter.current === current.id) return;
+    restoredChapter.current = current.id;
+    posReady.current = false;
+    const pos = current.n === resume.n ? resume.pos : 0;
+    scrollFrac.current = pos;
     let tries = 0;
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const apply = () => {
+      if (cancelled) return;
       const els = blocks();
-      if (els.length) {
+      if (pos > 0 && els.length) {
         const f = pos * els.length;
-        const el = els[Math.min(els.length - 1, Math.floor(f))]!;
-        const r = el.getBoundingClientRect();
-        window.scrollTo({ top: window.scrollY + r.top + r.height * (f % 1) - window.innerHeight * 0.15 });
-      }
-      // Re-apply while fonts/images settle, then allow saving.
-      if (++tries < 8) setTimeout(apply, 150);
+        const el = els[Math.min(els.length - 1, Math.floor(f))];
+        if (el) {
+          const r = el.getBoundingClientRect();
+          window.scrollTo({ top: window.scrollY + r.top + r.height * (f % 1) - window.innerHeight * 0.15, behavior: "instant" });
+        }
+      } else if (pos === 0) window.scrollTo({ top: 0, behavior: "instant" });
+      if (++tries < 8) retry = setTimeout(apply, 150);
       else posReady.current = true;
     };
-    requestAnimationFrame(apply);
-  }, [book, current, chapterQuery.isLoading]);
-
-  // Track where the reader is, without re-rendering.
-  const scrollFrac = useRef(0);
-  useEffect(() => {
-    const onScroll = () => {
-      if (!posReady.current) return;
-      scrollFrac.current = readPos();
-      if (current) {
-        try { localStorage.setItem(localKey, JSON.stringify({ n: current.n, pos: scrollFrac.current, t: Date.now() })); } catch { /* ignore */ }
-      }
+    const frame = requestAnimationFrame(apply);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(retry);
+      // A query refresh must be allowed to restart interrupted restoration.
+      if (!posReady.current) restoredChapter.current = null;
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [current?.n, localKey]);
+  }, [current?.id, resume, chapterQuery.data, chapterQuery.isLoading]);
 
-  // Save the last chapter opened (not the furthest reached) plus the line
-  // you stopped on, so reopening lands exactly where you left off.
   useEffect(() => {
     if (!book || !current) return;
-    const push = () => {
-      if (!posReady.current) return;
-      void saveMeta({
-        data: {
-          slug,
-          patch: {
-            current_chapter: current.n,
-            scroll_pos: scrollFrac.current,
-            last_read_at: new Date().toISOString(),
-          },
-        },
-      }).catch(() => {});
+    const bookId = book.id;
+    const n = current.n;
+    let latest = { bookId, n, pos: scrollFrac.current, t: Date.now() };
+    let lastSent = "";
+    const capture = () => {
+      // Preserve the seeded resume position while fonts and images settle.
+      if (posReady.current) scrollFrac.current = readPos();
+      latest = { bookId, n, pos: scrollFrac.current, t: Date.now() };
+      try { localStorage.setItem(localKey, JSON.stringify(latest)); } catch { /* storage unavailable */ }
     };
+    const push = () => {
+      capture();
+      const token = accessToken.current;
+      const signature = `${n}:${latest.pos}`;
+      if (!token || signature === lastSent) return;
+      lastSent = signature;
+      void fetch("/api/reading-position", {
+        method: "POST", keepalive: true,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(latest),
+      }).then((response) => {
+        if (!response.ok) lastSent = "";
+        else void qc.invalidateQueries({ queryKey: ["books"] });
+      }).catch(() => { lastSent = ""; });
+    };
+    persistPosition.current = push;
+    const onScroll = () => { if (posReady.current) capture(); };
+    const onHide = () => { if (document.visibilityState === "hidden") push(); };
+    const beat = setInterval(push, 15000);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", push);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      clearInterval(beat);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", push);
+      document.removeEventListener("visibilitychange", onHide);
+      // Do not read the next chapter's DOM from an old chapter's cleanup.
+      if (posReady.current) push();
+      persistPosition.current = null;
+    };
+  }, [book?.id, current?.id, localKey, qc]);
+
+  useEffect(() => {
+    if (!current) return;
     const t = setTimeout(() => {
-      const row = chapters[index];
-      if (row && !row.read) timer.addWords(row.words);
+      if (!current.read) timer.addWords(current.words);
       void markChapter({ data: { id: current.id, read: true } })
         .then(() => Promise.all([
           qc.invalidateQueries({ queryKey: ["book", slug] }),
           qc.invalidateQueries({ queryKey: ["books"] }),
-        ]))
-        .catch(() => {});
-      push();
-    }, 1200);
-    const beat = setInterval(push, 15000);
-    const onLeave = () => push();
-    const onHide = () => { if (document.visibilityState === "hidden") push(); };
-    window.addEventListener("pagehide", onLeave);
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      clearTimeout(t);
-      clearInterval(beat);
-      window.removeEventListener("pagehide", onLeave);
-      document.removeEventListener("visibilitychange", onHide);
-      push();
-    };
-  }, [book?.id, current?.id, index, chapters.length, slug, saveMeta, markChapter, qc]);
+        ])).catch(() => {});
+      persistPosition.current?.();
+    }, 1400);
+    return () => clearTimeout(t);
+  }, [current?.id, slug, markChapter, qc]);
 
   function go(next: number) {
+    persistPosition.current?.();
+    posReady.current = false;
+    scrollFrac.current = 0;
     clearSelection();
     setRemoving(null);
     setIndex(next);
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   // Full-text search across every chapter, debounced.
@@ -556,7 +590,10 @@ function Reader() {
   }, [query]);
   const textSearch = useQuery({
     queryKey: ["book-search", book?.id, debounced],
-    queryFn: () => findText({ data: { bookId: book!.id, q: debounced } }),
+    queryFn: () => {
+      if (!book) throw new Error("Book unavailable");
+      return findText({ data: { bookId: book.id, q: debounced } });
+    },
     enabled: Boolean(book && debounced.length >= 2),
     staleTime: 5 * 60 * 1000,
   });
@@ -780,7 +817,7 @@ function Reader() {
             )}
 
             {!chapterQuery.isLoading && (
-              <p className="mt-12 text-center font-display text-lg italic text-ink-soft">
+              <p data-reading-end className="mt-12 text-center font-display text-lg italic text-ink-soft">
                 {index >= chapters.length - 1 ? "— the end, for now —" : "· · ·"}
               </p>
             )}
