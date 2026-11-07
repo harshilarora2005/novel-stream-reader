@@ -36,6 +36,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { parseReadingPosition, resolveReadingPosition, readingBlocks } from "@/lib/reading-position";
 import { fontStack, useSettings } from "@/lib/settings";
 import { ReaderSettings } from "@/components/ReaderSettings";
+import { ReadingHud } from "@/components/ReadingHud";
+import { AmbientSound } from "@/components/AmbientSound";
 import { useReadingTimer } from "@/lib/use-reading-timer";
 import { ChapterEditor } from "@/components/ChapterEditor";
 import { Button } from "@/components/ui/button";
@@ -51,7 +53,7 @@ export const Route = createFileRoute("/read/$slug")({
       {
         name: "description",
         content:
-          "A distraction-free reading view with light, sepia, dark and night themes, adjustable type, chapter list, in-book search, read aloud and saved place.",
+          "A distraction-free reading view with parchment, sage, archive, night and obsidian themes, ambient sound, adjustable type, chapter list, in-book search, read aloud and saved place.",
       },
       { property: "og:title", content: "Reading — Marginal" },
       {
@@ -659,7 +661,8 @@ function Reader() {
   const progress = chapters.length ? ((index + 1) / chapters.length) * 100 : 0;
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="min-h-screen overflow-x-clip bg-paper text-ink">
+      <AmbientSound />
       <header
         className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -786,7 +789,10 @@ function Reader() {
             data-reading-body
             onClick={onMarkClick}
             className="reading-body mx-auto mt-10"
+            data-align={s.align}
+            data-indent={s.indent ? "true" : "false"}
             style={{
+              ["--para-gap" as string]: `${s.paraGap}em`,
               fontFamily: fontStack(s.font),
               fontSize: `${s.size}px`,
               lineHeight: s.leading,
@@ -810,7 +816,7 @@ function Reader() {
               </p>
             ) : (
               paragraphs.map((p, i) => (
-                <p key={i} className="mb-6 text-pretty">
+                <p key={i} className="text-pretty">
                   {renderPara(p)}
                 </p>
               ))
@@ -842,6 +848,15 @@ function Reader() {
               Next <ChevronRight className="size-4" />
             </button>
           </nav>
+          <ReadingHud
+            words={current.words}
+            chapterKey={current.id}
+            visible={s.hud && !chapterQuery.isLoading}
+            continuous={s.flow === "continuous"}
+            hasNext={index < chapters.length - 1}
+            nextTitle={chapters[index + 1]?.title}
+            onAdvance={() => go(index + 1)}
+          />
         </article>
       ) : (
         <div className="mx-auto max-w-[420px] px-6 py-24 text-center">
