@@ -2,7 +2,7 @@
 @source "../src";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *, .night *, .obsidian *));
 
 /*
  * Marginal design system — "small-press reader".
@@ -81,6 +81,30 @@
   --pencil: hsl(20 58% 42%);
   --pencil-soft: hsl(24 50% 84%);
   --tint: hsl(22 34% 38%);
+}
+
+.sage {
+  --paper: hsl(120 12% 88%);
+  --paper-deep: hsl(125 12% 82%);
+  --ink: hsl(160 18% 16%);
+  --ink-soft: hsl(150 10% 36%);
+  --line: hsl(160 18% 16% / 0.14);
+  --inkline: hsl(160 18% 16% / 0.3);
+  --pencil: hsl(150 30% 32%);
+  --pencil-soft: hsl(110 22% 76%);
+  --tint: hsl(150 24% 30%);
+}
+
+.obsidian {
+  --paper: hsl(0 0% 0%);
+  --paper-deep: hsl(0 0% 6%);
+  --ink: hsl(220 6% 78%);
+  --ink-soft: hsl(220 4% 54%);
+  --line: hsl(220 6% 78% / 0.12);
+  --inkline: hsl(220 6% 78% / 0.26);
+  --pencil: hsl(36 40% 58%);
+  --pencil-soft: hsl(36 24% 18%);
+  --tint: hsl(36 22% 62%);
 }
 
 @theme inline {
@@ -284,7 +308,7 @@
 }
 
 :root { --pin-select: oklch(0.86 0.15 85 / 0.75); }
-.dark, .night { --pin-select: oklch(0.62 0.13 75 / 0.6); }
+.dark, .night, .obsidian { --pin-select: oklch(0.62 0.13 75 / 0.6); }
 
 ::highlight(pinned-selection) {
   background-color: var(--pin-select);
@@ -300,7 +324,7 @@
   border-radius: 2px;
   z-index: 1;
 }
-.dark .pin-rect, .night .pin-rect { mix-blend-mode: screen; }
+.dark .pin-rect, .night .pin-rect, .obsidian .pin-rect { mix-blend-mode: screen; }
 
 /* Highlight colours */
 mark[data-hl] { background: var(--hl-rose); color: inherit; border-radius: 2px; cursor: pointer; }
@@ -313,3 +337,19 @@ mark[data-c="sky"] { background: var(--hl-sky); }
   --hl-sage: oklch(0.75 0.1 150 / 0.38);
   --hl-sky: oklch(0.74 0.1 235 / 0.38);
 }
+
+/* Reader: long links and unbroken strings wrap inside the column */
+.reading-body,
+.reading-body * {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.reading-body a { word-break: break-all; }
+.reading-body img, .reading-body table, .reading-body pre { max-width: 100%; }
+.reading-body pre { white-space: pre-wrap; }
+.reading-body table { display: block; overflow-x: auto; }
+
+/* Reader typography options */
+.reading-body[data-align="justify"] p { text-align: justify; hyphens: auto; }
+.reading-body p, .reading-body .chapter-html p { margin-bottom: var(--para-gap, 1.5em); }
+.reading-body[data-indent="true"] p + p { text-indent: 1.6em; }

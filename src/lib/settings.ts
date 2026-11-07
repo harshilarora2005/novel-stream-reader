@@ -2,9 +2,11 @@ import { useSyncExternalStore } from "react";
 
 export const themes = [
   { id: "light", label: "Light", swatch: "hsl(39 32% 95%)" },
-  { id: "sepia", label: "Sepia", swatch: "hsl(36 44% 86%)" },
-  { id: "dark", label: "Dark", swatch: "hsl(30 10% 16%)" },
+  { id: "sepia", label: "Parchment", swatch: "hsl(38 52% 88%)" },
+  { id: "sage", label: "Sage", swatch: "hsl(140 14% 84%)" },
+  { id: "dark", label: "Archive", swatch: "hsl(30 10% 16%)" },
   { id: "night", label: "Night", swatch: "hsl(0 0% 4%)" },
+  { id: "obsidian", label: "Obsidian", swatch: "hsl(0 0% 0%)" },
 ] as const;
 
 export type ThemeId = (typeof themes)[number]["id"];
@@ -25,6 +27,13 @@ export type Settings = {
   size: number;
   leading: number;
   width: number;
+  align: "left" | "justify";
+  indent: boolean;
+  paraGap: number;
+  flow: "single" | "continuous";
+  hud: boolean;
+  ambient: "off" | "rain" | "hearth" | "cafe" | "brown";
+  ambientVol: number;
 };
 
 const KEY = "marginal.settings.v1";
@@ -36,6 +45,13 @@ const defaults: Settings = {
   size: 19,
   leading: 1.8,
   width: 64,
+  align: "left",
+  indent: false,
+  paraGap: 1.5,
+  flow: "single",
+  hud: true,
+  ambient: "off",
+  ambientVol: 0.4,
 };
 
 let state: Settings = defaults;
@@ -79,7 +95,7 @@ function emit() {
 export function applyTheme(theme: ThemeId) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.classList.remove("sepia", "dark", "night");
+  root.classList.remove("sepia", "dark", "night", "sage", "obsidian");
   if (theme !== "light") root.classList.add(theme);
 }
 
@@ -110,7 +126,7 @@ export function setSettings(patch: Partial<Settings>) {
 }
 
 export function cycleTheme() {
-  const order: ThemeId[] = ["light", "sepia", "dark", "night"];
+  const order: ThemeId[] = themes.map((t) => t.id);
   const next = order[(order.indexOf(state.theme) + 1) % order.length]!;
   setSettings({ theme: next });
 }
