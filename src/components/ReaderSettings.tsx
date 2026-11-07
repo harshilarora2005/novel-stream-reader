@@ -1,5 +1,5 @@
 import { fonts, setSettings, themes, useSettings } from "@/lib/settings";
-import { X, Palette, Type, AlignJustify, MoveHorizontal, Pencil, Wand2 } from "lucide-react";
+import { X, Palette, Type, AlignJustify, MoveHorizontal, Pencil, Wand2, Music } from "lucide-react";
 
 export function ReaderSettings({ open, onClose, onEditChapter, onFixSpacing, fixing }: { open: boolean; onClose: () => void; onEditChapter?: (() => void) | undefined; onFixSpacing?: (() => void) | undefined; fixing?: boolean }) {
   const s = useSettings();
@@ -59,7 +59,7 @@ export function ReaderSettings({ open, onClose, onEditChapter, onFixSpacing, fix
             <p className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
               <Palette className="size-4" /> Theme
             </p>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {themes.map((t) => (
                 <button
                   key={t.id}
@@ -163,8 +163,68 @@ export function ReaderSettings({ open, onClose, onEditChapter, onFixSpacing, fix
               className="w-full accent-pencil"
             />
           </section>
+          <section className="space-y-3">
+            <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
+              <AlignJustify className="size-4" /> Page
+            </p>
+            <Seg value={s.align} onChange={(v) => setSettings({ align: v })} options={[["left", "Ragged"], ["justify", "Justified"]]} />
+            <Seg value={s.flow} onChange={(v) => setSettings({ flow: v })} options={[["single", "One chapter"], ["continuous", "Continuous"]]} />
+            <Toggle label="Indent paragraphs" checked={s.indent} onChange={(v) => setSettings({ indent: v })} />
+            <Toggle label="Progress & time left" checked={s.hud} onChange={(v) => setSettings({ hud: v })} />
+            <div>
+              <div className="mb-2 flex justify-between font-mono text-[10px] uppercase tracking-[0.15em] text-ink-soft">
+                <span>Paragraph spacing</span><span className="text-ink">{s.paraGap.toFixed(1)}</span>
+              </div>
+              <input type="range" min={0.4} max={2.5} step={0.1} value={s.paraGap} onChange={(e) => setSettings({ paraGap: Number(e.target.value) })} className="w-full accent-pencil" />
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
+              <Music className="size-4" /> Ambient sound
+            </p>
+            <div className="grid grid-cols-5 gap-1.5">
+              {([["off", "Off"], ["rain", "Rain"], ["hearth", "Hearth"], ["cafe", "Café"], ["brown", "Hush"]] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  onClick={() => setSettings({ ambient: id })}
+                  className={`rounded-xl border py-2 font-mono text-[10px] ${s.ambient === id ? "border-pencil bg-pencil-soft/50 text-ink" : "border-line text-ink-soft hover:border-inkline"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {s.ambient !== "off" && (
+              <input type="range" min={0.05} max={1} step={0.05} value={s.ambientVol} onChange={(e) => setSettings({ ambientVol: Number(e.target.value) })} aria-label="Ambient volume" className="w-full accent-pencil" />
+            )}
+          </section>
         </div>
       </aside>
     </>
+  );
+}
+
+function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: ReadonlyArray<readonly [T, string]> }) {
+  return (
+    <div className="grid grid-cols-2 gap-1 rounded-xl border border-line p-1">
+      {options.map(([id, label]) => (
+        <button
+          key={id}
+          onClick={() => onChange(id)}
+          className={`rounded-lg py-2 font-sans text-xs ${value === id ? "bg-pencil-soft text-ink" : "text-ink-soft hover:text-ink"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.15em] text-ink-soft">
+      <span>{label}</span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-pencil" />
+    </label>
   );
 }
