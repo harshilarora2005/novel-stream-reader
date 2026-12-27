@@ -44,6 +44,7 @@ export type Database = {
           user_id: string
           volume: string | null
         }
+        ComputedFields: never
         Insert: {
           author?: string
           cover_url?: string | null
@@ -119,6 +120,7 @@ export type Database = {
           user_id: string
           words: number
         }
+        ComputedFields: never
         Insert: {
           book_id: string
           content?: string
@@ -170,6 +172,7 @@ export type Database = {
           text: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           book_id: string
           chapter_id: string
@@ -221,6 +224,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           created_at?: string
@@ -243,17 +247,18 @@ export type Database = {
       }
       reader_prefs: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -266,6 +271,7 @@ export type Database = {
           seconds: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           book_id: string
           day: string
@@ -295,6 +301,7 @@ export type Database = {
           user_id: string
           words: number
         }
+        ComputedFields: never
         Insert: {
           day: string
           seconds?: number
