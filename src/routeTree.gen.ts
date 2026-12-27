@@ -17,6 +17,13 @@ import { Route as ApiFetchStreamRouteImport } from './routes/api/fetch-stream'
 import { Route as ApiReadingPositionRouteImport } from './routes/api/reading-position'
 import { Route as BookSlugRouteImport } from './routes/book.$slug'
 import { Route as ReadSlugRouteImport } from './routes/read.$slug'
+import { Route as ApiPublicAccountRouteImport } from './routes/api/public/account'
+import { Route as ApiPublicBooksRouteImport } from './routes/api/public/books'
+import { Route as ApiPublicReadingPositionRouteImport } from './routes/api/public/reading-position'
+import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
+import { Route as ApiPublicBooksBookIdRouteImport } from './routes/api/public/books.$bookId'
+import { Route as ApiPublicBooksBookIdChaptersRouteImport } from './routes/api/public/books.$bookId.chapters'
+import { Route as ApiPublicBooksBookIdChaptersNRouteImport } from './routes/api/public/books.$bookId.chapters.$n'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +65,44 @@ const ReadSlugRoute = ReadSlugRouteImport.update({
   path: '/read/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicAccountRoute = ApiPublicAccountRouteImport.update({
+  id: '/api/public/account',
+  path: '/api/public/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicBooksRoute = ApiPublicBooksRouteImport.update({
+  id: '/api/public/books',
+  path: '/api/public/books',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicReadingPositionRoute =
+  ApiPublicReadingPositionRouteImport.update({
+    id: '/api/public/reading-position',
+    path: '/api/public/reading-position',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicVersionRoute = ApiPublicVersionRouteImport.update({
+  id: '/api/public/version',
+  path: '/api/public/version',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicBooksBookIdRoute = ApiPublicBooksBookIdRouteImport.update({
+  id: '/$bookId',
+  path: '/$bookId',
+  getParentRoute: () => ApiPublicBooksRoute,
+} as any)
+const ApiPublicBooksBookIdChaptersRoute =
+  ApiPublicBooksBookIdChaptersRouteImport.update({
+    id: '/chapters',
+    path: '/chapters',
+    getParentRoute: () => ApiPublicBooksBookIdRoute,
+  } as any)
+const ApiPublicBooksBookIdChaptersNRoute =
+  ApiPublicBooksBookIdChaptersNRouteImport.update({
+    id: '/$n',
+    path: '/$n',
+    getParentRoute: () => ApiPublicBooksBookIdChaptersRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +113,13 @@ export interface FileRoutesByFullPath {
   '/api/reading-position': typeof ApiReadingPositionRoute
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
+  '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/books': typeof ApiPublicBooksRouteWithChildren
+  '/api/public/reading-position': typeof ApiPublicReadingPositionRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/books/$bookId': typeof ApiPublicBooksBookIdRouteWithChildren
+  '/api/public/books/$bookId/chapters': typeof ApiPublicBooksBookIdChaptersRouteWithChildren
+  '/api/public/books/$bookId/chapters/$n': typeof ApiPublicBooksBookIdChaptersNRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +130,13 @@ export interface FileRoutesByTo {
   '/api/reading-position': typeof ApiReadingPositionRoute
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
+  '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/books': typeof ApiPublicBooksRouteWithChildren
+  '/api/public/reading-position': typeof ApiPublicReadingPositionRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/books/$bookId': typeof ApiPublicBooksBookIdRouteWithChildren
+  '/api/public/books/$bookId/chapters': typeof ApiPublicBooksBookIdChaptersRouteWithChildren
+  '/api/public/books/$bookId/chapters/$n': typeof ApiPublicBooksBookIdChaptersNRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +148,13 @@ export interface FileRoutesById {
   '/api/reading-position': typeof ApiReadingPositionRoute
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
+  '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/books': typeof ApiPublicBooksRouteWithChildren
+  '/api/public/reading-position': typeof ApiPublicReadingPositionRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
+  '/api/public/books/$bookId': typeof ApiPublicBooksBookIdRouteWithChildren
+  '/api/public/books/$bookId/chapters': typeof ApiPublicBooksBookIdChaptersRouteWithChildren
+  '/api/public/books/$bookId/chapters/$n': typeof ApiPublicBooksBookIdChaptersNRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +167,13 @@ export interface FileRouteTypes {
     | '/api/reading-position'
     | '/book/$slug'
     | '/read/$slug'
+    | '/api/public/account'
+    | '/api/public/books'
+    | '/api/public/reading-position'
+    | '/api/public/version'
+    | '/api/public/books/$bookId'
+    | '/api/public/books/$bookId/chapters'
+    | '/api/public/books/$bookId/chapters/$n'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +184,13 @@ export interface FileRouteTypes {
     | '/api/reading-position'
     | '/book/$slug'
     | '/read/$slug'
+    | '/api/public/account'
+    | '/api/public/books'
+    | '/api/public/reading-position'
+    | '/api/public/version'
+    | '/api/public/books/$bookId'
+    | '/api/public/books/$bookId/chapters'
+    | '/api/public/books/$bookId/chapters/$n'
   id:
     | '__root__'
     | '/'
@@ -121,6 +201,13 @@ export interface FileRouteTypes {
     | '/api/reading-position'
     | '/book/$slug'
     | '/read/$slug'
+    | '/api/public/account'
+    | '/api/public/books'
+    | '/api/public/reading-position'
+    | '/api/public/version'
+    | '/api/public/books/$bookId'
+    | '/api/public/books/$bookId/chapters'
+    | '/api/public/books/$bookId/chapters/$n'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +219,10 @@ export interface RootRouteChildren {
   ApiReadingPositionRoute: typeof ApiReadingPositionRoute
   BookSlugRoute: typeof BookSlugRoute
   ReadSlugRoute: typeof ReadSlugRoute
+  ApiPublicAccountRoute: typeof ApiPublicAccountRoute
+  ApiPublicBooksRoute: typeof ApiPublicBooksRouteWithChildren
+  ApiPublicReadingPositionRoute: typeof ApiPublicReadingPositionRoute
+  ApiPublicVersionRoute: typeof ApiPublicVersionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,8 +283,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReadSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/account': {
+      id: '/api/public/account'
+      path: '/api/public/account'
+      fullPath: '/api/public/account'
+      preLoaderRoute: typeof ApiPublicAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/books': {
+      id: '/api/public/books'
+      path: '/api/public/books'
+      fullPath: '/api/public/books'
+      preLoaderRoute: typeof ApiPublicBooksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/reading-position': {
+      id: '/api/public/reading-position'
+      path: '/api/public/reading-position'
+      fullPath: '/api/public/reading-position'
+      preLoaderRoute: typeof ApiPublicReadingPositionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/version': {
+      id: '/api/public/version'
+      path: '/api/public/version'
+      fullPath: '/api/public/version'
+      preLoaderRoute: typeof ApiPublicVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/books/$bookId': {
+      id: '/api/public/books/$bookId'
+      path: '/$bookId'
+      fullPath: '/api/public/books/$bookId'
+      preLoaderRoute: typeof ApiPublicBooksBookIdRouteImport
+      parentRoute: typeof ApiPublicBooksRoute
+    }
+    '/api/public/books/$bookId/chapters': {
+      id: '/api/public/books/$bookId/chapters'
+      path: '/chapters'
+      fullPath: '/api/public/books/$bookId/chapters'
+      preLoaderRoute: typeof ApiPublicBooksBookIdChaptersRouteImport
+      parentRoute: typeof ApiPublicBooksBookIdRoute
+    }
+    '/api/public/books/$bookId/chapters/$n': {
+      id: '/api/public/books/$bookId/chapters/$n'
+      path: '/$n'
+      fullPath: '/api/public/books/$bookId/chapters/$n'
+      preLoaderRoute: typeof ApiPublicBooksBookIdChaptersNRouteImport
+      parentRoute: typeof ApiPublicBooksBookIdChaptersRoute
+    }
   }
 }
+
+interface ApiPublicBooksBookIdChaptersRouteChildren {
+  ApiPublicBooksBookIdChaptersNRoute: typeof ApiPublicBooksBookIdChaptersNRoute
+}
+
+const ApiPublicBooksBookIdChaptersRouteChildren: ApiPublicBooksBookIdChaptersRouteChildren =
+  {
+    ApiPublicBooksBookIdChaptersNRoute: ApiPublicBooksBookIdChaptersNRoute,
+  }
+
+const ApiPublicBooksBookIdChaptersRouteWithChildren =
+  ApiPublicBooksBookIdChaptersRoute._addFileChildren(
+    ApiPublicBooksBookIdChaptersRouteChildren,
+  )
+
+interface ApiPublicBooksBookIdRouteChildren {
+  ApiPublicBooksBookIdChaptersRoute: typeof ApiPublicBooksBookIdChaptersRouteWithChildren
+}
+
+const ApiPublicBooksBookIdRouteChildren: ApiPublicBooksBookIdRouteChildren = {
+  ApiPublicBooksBookIdChaptersRoute:
+    ApiPublicBooksBookIdChaptersRouteWithChildren,
+}
+
+const ApiPublicBooksBookIdRouteWithChildren =
+  ApiPublicBooksBookIdRoute._addFileChildren(ApiPublicBooksBookIdRouteChildren)
+
+interface ApiPublicBooksRouteChildren {
+  ApiPublicBooksBookIdRoute: typeof ApiPublicBooksBookIdRouteWithChildren
+}
+
+const ApiPublicBooksRouteChildren: ApiPublicBooksRouteChildren = {
+  ApiPublicBooksBookIdRoute: ApiPublicBooksBookIdRouteWithChildren,
+}
+
+const ApiPublicBooksRouteWithChildren = ApiPublicBooksRoute._addFileChildren(
+  ApiPublicBooksRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -204,6 +382,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReadingPositionRoute: ApiReadingPositionRoute,
   BookSlugRoute: BookSlugRoute,
   ReadSlugRoute: ReadSlugRoute,
+  ApiPublicAccountRoute: ApiPublicAccountRoute,
+  ApiPublicBooksRoute: ApiPublicBooksRouteWithChildren,
+  ApiPublicReadingPositionRoute: ApiPublicReadingPositionRoute,
+  ApiPublicVersionRoute: ApiPublicVersionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
