@@ -14,3 +14,4 @@
 - Proxy public dictionary lookups through a validated server function because browser cross-origin requests to the dictionary are blocked.
 - Resolve resume chapter and position together using the newest device/remote timestamp; keep paragraph-based tracking and seed it before enabling saves to avoid overwriting restored positions.
 - Save reading positions through the authenticated raw reading-position route with keepalive and timestamp ordering; RPC calls can be terminated when a mobile app backgrounds.
+- Keep the native Marginal companion in `expo/` with Expo Router so phone-native screens and backend operations stay separate from the TanStack web app.

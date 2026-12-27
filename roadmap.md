@@ -29,3 +29,4 @@
 - [x] Replace the wide-screen recent carousel with a three-book reading spread
 - [ ] Diagnose and fix dictionary lookup in the reader
 - [ ] Reproduce and diagnose reader text selection disappearing
+- [ ] Add Sign in with Apple to the iPhone app after Marginal's own Apple credentials are configured
