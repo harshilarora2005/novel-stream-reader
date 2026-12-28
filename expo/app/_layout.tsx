@@ -93,7 +93,14 @@ export default function RootLayout() {
                         headerShown: false,
                         ...platformStackOptions,
                       }}
-                    />
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="book/[bookId]" />
+                      <Stack.Screen name="read/[bookId]" />
+                      <Stack.Screen name="account" />
+                      <Stack.Screen name="privacy" />
+                      <Stack.Screen name="account-deleted" />
+                    </Stack>
                   </LovableApiGate>
                 </ExpandHost>
                 <ToastHost />
