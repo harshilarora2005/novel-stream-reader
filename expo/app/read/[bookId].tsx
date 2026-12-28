@@ -18,7 +18,7 @@ import { ApiError, getBook, getChapter, listBooks, listChapters, saveReadingPosi
 import { apiFetch } from "@/lib/lovable-api";
 import { parseSavedReadingPosition, resolveReadingPosition, type SavedReadingPosition } from "@/lib/reader-position";
 import { useSession } from "@/lib/supabase-auth";
-import { space, useThemeColors } from "@/lib/theme";
+import { space } from "@/lib/theme";
 
 type Book = GetBookOutput["book"];
 type Chapter = GetChapterOutput["chapter"];
@@ -119,7 +119,6 @@ export default function ReaderScreen() {
       pendingRestore.current = null;
       restoreScheduled.current = false;
       positionReadyRef.current = true;
-      setPositionReady(true);
     });
   }, []);
 
@@ -129,7 +128,6 @@ export default function ReaderScreen() {
     setLoading(true);
     setError(null);
     setOffline(false);
-    setPositionReady(false);
     positionReadyRef.current = false;
     pendingRestore.current = null;
     contentHeight.current = 0;
