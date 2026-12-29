@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
-import { parseSavedReadingPosition, resolveReadingPosition } from "./reader-position";
+import {
+  paragraphIndexForPosition,
+  parseSavedReadingPosition,
+  positionForParagraphIndex,
+  resolveReadingPosition,
+} from "./reader-position";
 
 const book = {
   id: "book-a",
@@ -33,5 +38,11 @@ describe("mobile reading position", () => {
   it("opens a requested chapter at its beginning instead of restoring another chapter", () => {
     const local = { bookId: "book-a", n: 9, pos: 0.7, t: Date.now() };
     expect(resolveReadingPosition(book, local, 3)).toEqual({ bookId: "book-a", n: 3, pos: 0, t: 0 });
+  });
+
+  it("round-trips saved positions through the chapter's paragraph index", () => {
+    expect(paragraphIndexForPosition(0.5, 9)).toBe(4);
+    expect(positionForParagraphIndex(4, 9)).toBe(0.5);
+    expect(paragraphIndexForPosition(1, 0)).toBe(0);
   });
 });

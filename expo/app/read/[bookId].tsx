@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   FlatList,
+  type ViewToken,
   Platform,
   Pressable,
   View,
@@ -16,7 +17,13 @@ import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { ApiError, getBook, getChapter, listBooks, listChapters, saveReadingPosition, type GetBookOutput, type GetChapterOutput, type ListBooksOutput } from "@/lib/api.gen";
 import { apiFetch } from "@/lib/lovable-api";
-import { parseSavedReadingPosition, resolveReadingPosition, type SavedReadingPosition } from "@/lib/reader-position";
+import {
+  paragraphIndexForPosition,
+  parseSavedReadingPosition,
+  positionForParagraphIndex,
+  resolveReadingPosition,
+  type SavedReadingPosition,
+} from "@/lib/reader-position";
 import { useSession } from "@/lib/supabase-auth";
 import { space } from "@/lib/theme";
 
@@ -49,9 +56,16 @@ export default function ReaderScreen() {
   const positionReadyRef = useRef(false);
   const pendingRestore = useRef<number | null>(null);
   const restoreScheduled = useRef(false);
-  const contentHeight = useRef(0);
-  const viewportHeight = useRef(0);
+  const paragraphCount = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  paragraphCount.current = paragraphs.length;
+  const viewabilityCallback = useRef(({ viewableItems }: { viewableItems: ViewToken<Paragraph>[] }) => {
+    const first = viewableItems.reduce<number | null>((index, token) => {
+      if (!token.isViewable || typeof token.index !== "number") return index;
+      return index === null ? token.index : Math.min(index, token.index);
+    }, null);
+    if (first !== null) currentPosition.current = positionForParagraphIndex(first, paragraphCount.current);
+  });
 
   useEffect(() => {
     if (!sessionLoading && !session) router.replace("/");
@@ -109,12 +123,13 @@ export default function ReaderScreen() {
   persistRef.current = persistPosition;
 
   const restoreIfReady = useCallback(() => {
-    if (pendingRestore.current === null || restoreScheduled.current || contentHeight.current === 0 || viewportHeight.current === 0) return;
+    if (pendingRestore.current === null || restoreScheduled.current || paragraphCount.current === 0) return;
     restoreScheduled.current = true;
     requestAnimationFrame(() => {
       const pos = pendingRestore.current ?? 0;
-      const maxOffset = Math.max(0, contentHeight.current - viewportHeight.current);
-      listRef.current?.scrollToOffset({ offset: maxOffset * pos, animated: false });
+      const index = paragraphIndexForPosition(pos, paragraphCount.current);
+      if (index === 0) listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      else listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
       currentPosition.current = pos;
       pendingRestore.current = null;
       restoreScheduled.current = false;
@@ -130,8 +145,6 @@ export default function ReaderScreen() {
     setOffline(false);
     positionReadyRef.current = false;
     pendingRestore.current = null;
-    contentHeight.current = 0;
-    viewportHeight.current = 0;
     try {
       let nextBook: Book | null = null;
       try {
@@ -213,9 +226,7 @@ export default function ReaderScreen() {
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!positionReadyRef.current) return;
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const maxOffset = Math.max(1, contentSize.height - layoutMeasurement.height);
-    currentPosition.current = Math.min(1, Math.max(0, contentOffset.y / maxOffset));
+    void event.nativeEvent.contentOffset.y;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void persistRef.current(false), 900);
   };
@@ -296,14 +307,13 @@ export default function ReaderScreen() {
         ListHeaderComponent={header}
         ListFooterComponent={footer}
         ListEmptyComponent={empty}
-        onLayout={(event) => {
-          viewportHeight.current = event.nativeEvent.layout.height;
-          restoreIfReady();
+        onLayout={restoreIfReady}
+        onContentSizeChange={restoreIfReady}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
         }}
-        onContentSizeChange={(_width, height) => {
-          contentHeight.current = height;
-          restoreIfReady();
-        }}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 5 }}
+        onViewableItemsChanged={viewabilityCallback.current}
         onScroll={onScroll}
         scrollEventThrottle={32}
         onScrollEndDrag={() => {

@@ -57,3 +57,13 @@ export function resolveReadingPosition(
 
   return local && local.t > remote.t ? local : remote;
 }
+
+export function paragraphIndexForPosition(pos: number, paragraphCount: number): number {
+  if (paragraphCount <= 1) return 0;
+  return Math.round(Math.min(1, Math.max(0, pos)) * (paragraphCount - 1));
+}
+
+export function positionForParagraphIndex(index: number, paragraphCount: number): number {
+  if (paragraphCount <= 1) return 0;
+  return Math.min(paragraphCount - 1, Math.max(0, index)) / (paragraphCount - 1);
+}
