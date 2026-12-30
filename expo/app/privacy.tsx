@@ -21,7 +21,7 @@ const sections = [
   },
   {
     title: "Site and app activity",
-    body: "The published Marginal website uses Lovable visitor analytics. It records visited pages, where visitors came from, country, browser, operating system, device type, visit duration, page speed, errors, and clicks. Lovable’s analytics uses no cookies, saves nothing on a visitor’s device, does not keep IP addresses, and does not identify visitors. Detailed analytics is kept for 90 days and daily summaries for one year. Lovable collects this data for us. Lovable’s privacy policy explains how it handles it: https://lovable.dev/privacy. The website also sets a strictly necessary hosting cookie to keep each visit on one version of the site; it holds no information about you and expires within seven days.",
+    body: "The published Marginal website uses Lovable visitor analytics. It records visited pages, where visitors came from, country, browser, operating system, device type, visit duration, page speed, errors, and clicks. We record clicks and other actions for every visitor, unless your browser sends a Global Privacy Control signal. We count basic visit statistics for every visitor: pages visited, time on page, page speed, and errors. This uses no cookies and doesn’t identify you. Lovable’s analytics saves nothing on a visitor’s device and does not keep IP addresses. Detailed analytics is kept for 90 days and daily summaries for one year. Lovable collects this data for us. Lovable’s privacy policy explains how it handles it: https://lovable.dev/privacy. The website also sets a strictly necessary hosting cookie to keep each visit on one version of the site; it holds no information about you and expires within seven days.",
   },
   {
     title: "Your choices",

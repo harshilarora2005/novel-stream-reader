@@ -10,7 +10,7 @@ export default function AccountDeletedScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
-    <View className="flex-1 justify-center bg-background px-margin" style={{ paddingBottom: insets.bottom + space.group }}>
+    <View className="flex-1 justify-center bg-background px-margin" style={{ paddingTop: insets.top + space.group, paddingBottom: insets.bottom + space.group }}>
       <Stack.Screen options={{ headerShown: false }} />
       <Text className="mb-5 text-[12px] font-semibold uppercase tracking-[2.4px] text-primary">Marginal</Text>
       <Text className="text-[30px] leading-[38px] text-foreground" style={{ fontFamily: "Georgia" }}>Your account has been deleted.</Text>

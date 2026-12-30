@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, FlatList, Pressable, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HeaderActions } from "@/components/native/HeaderActions";
@@ -16,36 +16,45 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const deleteAccount = () => {
-    Alert.alert(
-      "Delete your Marginal account?",
-      "This permanently removes your library, reading progress, notes, highlights, and account. This can’t be undone.",
-      [
-        { text: "Keep account", style: "cancel" },
-        {
-          text: "Delete account",
-          style: "destructive",
-          onPress: () => void (async () => {
-            setBusy(true);
-            try {
-              await deleteMyAccount({ confirm: "delete" });
-              if (session?.user.id) {
-                const keys = await AsyncStorage.getAllKeys();
-                const prefix = `marginal-`;
-                await AsyncStorage.multiRemove(keys.filter((key) => key.startsWith(prefix)));
-              }
-              await signOut();
-              router.replace("/account-deleted");
-            } catch {
-              Alert.alert("Account not deleted", "Marginal couldn’t delete the account. Check your connection and try again.");
-            } finally {
-              setBusy(false);
-            }
-          })(),
-        },
-      ],
-    );
+  const deleteAccount = async () => {
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      let slugs: string[] = [];
+      if (session?.user.id) {
+        const rawLibrary = await AsyncStorage.getItem(`marginal-library:${session.user.id}`).catch(() => null);
+        if (rawLibrary) {
+          try {
+            const library = JSON.parse(rawLibrary) as { books?: { slug?: unknown }[] };
+            slugs = (library.books ?? []).flatMap((book) => typeof book.slug === "string" ? [book.slug] : []);
+          } catch {
+            slugs = [];
+          }
+        }
+      }
+      await deleteMyAccount({ confirm: "delete" });
+      if (session?.user.id) {
+        const keys = await AsyncStorage.getAllKeys();
+        const ownedPrefixes = [
+          `marginal-library:${session.user.id}`,
+          `marginal-book:${session.user.id}:`,
+          `marginal-chapter:${session.user.id}:`,
+          `marginal-reader-font:${session.user.id}`,
+        ];
+        const ownedPositionKeys = new Set(slugs.map((slug) => `marginal-pos:${slug}`));
+        await AsyncStorage.multiRemove(keys.filter((key) => ownedPrefixes.some((prefix) => key.startsWith(prefix)) || ownedPositionKeys.has(key)));
+      }
+      await signOut();
+      router.replace("/account-deleted");
+    } catch {
+      setDeleteError("Marginal couldn’t delete the account. Check your connection and try again.");
+      setConfirmDelete(false);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -78,9 +87,23 @@ export default function AccountScreen() {
               <Text className="mt-2 text-[14px] leading-5 text-muted-foreground">
                 Permanently remove your books, chapters, reading progress, notes, highlights, and account.
               </Text>
-              <Button className="mt-4 min-h-[52px]" variant="ghost" disabled={busy} onPress={deleteAccount}>
-                {busy ? "Deleting account…" : "Delete account"}
-              </Button>
+              {deleteError ? <Text accessibilityRole="alert" className="mt-3 text-sm text-destructive">{deleteError}</Text> : null}
+              {confirmDelete ? (
+                <View className="mt-4 rounded-card bg-secondary p-4">
+                  <Text className="text-[16px] font-semibold text-foreground">Delete your account for good?</Text>
+                  <Text className="mt-2 text-[14px] leading-5 text-muted-foreground">This cannot be undone. Your reading room and account will be removed.</Text>
+                  <Button className="mt-4 min-h-[52px]" disabled={busy} onPress={() => void deleteAccount()}>
+                    {busy ? "Deleting account…" : "Delete everything"}
+                  </Button>
+                  <Pressable accessibilityRole="button" className="mt-2 min-h-[44px] items-center justify-center active:opacity-70" disabled={busy} onPress={() => setConfirmDelete(false)}>
+                    <Text className="text-[15px] text-primary">Keep my account</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Button className="mt-4 min-h-[52px]" variant="ghost" disabled={busy} onPress={() => setConfirmDelete(true)}>
+                  Delete account
+                </Button>
+              )}
             </View>
             <View style={{ height: insets.bottom + space.pause }} />
           </View>

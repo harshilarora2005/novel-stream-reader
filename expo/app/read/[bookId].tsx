@@ -66,6 +66,7 @@ export default function ReaderScreen() {
     }, null);
     if (first !== null) currentPosition.current = positionForParagraphIndex(first, paragraphCount.current);
   });
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 5 }).current;
 
   useEffect(() => {
     if (!sessionLoading && !session) router.replace("/");
@@ -226,7 +227,7 @@ export default function ReaderScreen() {
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!positionReadyRef.current) return;
-    void event.nativeEvent.contentOffset.y;
+    void event;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void persistRef.current(false), 900);
   };
@@ -312,7 +313,7 @@ export default function ReaderScreen() {
         onScrollToIndexFailed={({ index, averageItemLength }) => {
           listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
         }}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 5 }}
+        viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={viewabilityCallback.current}
         onScroll={onScroll}
         scrollEventThrottle={32}

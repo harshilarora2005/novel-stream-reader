@@ -24,7 +24,7 @@ import { Text } from "@/components/ui/Text";
 import { EmptyState } from "@/components/native/EmptyState";
 import { HeaderActions } from "@/components/native/HeaderActions";
 import { BookCover } from "@/components/BookCover";
-import { useAppColorScheme, useThemeColors, space } from "@/lib/theme";
+import { useThemeColors, space } from "@/lib/theme";
 
 type Book = ListBooksOutput["books"][number];
 
@@ -55,8 +55,8 @@ function HomeSkeleton() {
 
 function SignInScreen() {
   const colors = useThemeColors();
-  const scheme = useAppColorScheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -101,7 +101,7 @@ function SignInScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: space.margin, paddingVertical: space.group }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: space.margin, paddingTop: insets.top + space.group, paddingBottom: insets.bottom + space.group }}
       >
         <View className="w-full max-w-[500px] self-center">
           <Text className="mb-6 text-[12px] font-semibold uppercase tracking-[2.4px] text-primary">Marginal</Text>
