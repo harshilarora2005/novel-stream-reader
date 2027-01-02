@@ -1,0 +1,34 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Marginal: Book Reader",
+        "subtitle": "Read, highlight, take notes",
+        "description": "Marginal is a reading room, not a feed.\n\nOpen a book and settle in. Your shelf holds what you are reading, and the app remembers your place so you can pick up right where you stopped.\n\nMove through a book chapter by chapter, and adjust the text size until it feels right for your eyes. Your notes and highlights stay attached to your books, so your thoughts remain close to the words that sparked them.\n\nReading does not stop when the signal does. Chapters you have opened are saved on your phone, and your progress syncs once you are back online.\n\nSign in with Google or with email. Your account and your reading room belong to you, and you can delete them from within the app whenever you like.\n\nNo endless scrolling. Just you and the page.",
+        "keywords": [
+          "ebook",
+          "library",
+          "shelf",
+          "chapters",
+          "bookmark",
+          "offline",
+          "novel",
+          "literature",
+          "study",
+          "annotate"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "Marginal: Book Reader",
+        "shortDescription": "A quiet reading room for your books, notes, highlights and saved place.",
+        "fullDescription": "Marginal is a reading room, not a feed. It gives your books a calm, focused home on your phone, free from endless scrolling and distraction.\n\nYour shelf keeps the books you are reading in one spot. Open a title, browse its chapters, and start reading. The app remembers where you stopped, so you can continue without hunting for your page.\n\nComfort matters when you read for a long time. You can change the text size to suit your eyes and move between chapters with a tap. Notes and highlights stay tied to your books, which makes it easy to return to the passages that mattered.\n\nNo connection, no problem. Chapters you have opened are stored on your device for reading offline, and your progress syncs again as soon as you are back online.\n\nGetting started is simple. Continue with your Google account or sign in with email. Your reading room is private to you, and a privacy policy is available inside the app. If you ever want to leave, you can delete your account from the account screen, which removes your books, reading place, notes, and highlights.\n\nFor readers who want a quiet shelf, a saved place, and room to think in the margins, this is a simple place to read."
+      }
+    }
+  }
+}
