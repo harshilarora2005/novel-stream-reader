@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import { Image } from "expo-image";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as WebBrowser from "expo-web-browser";
@@ -20,6 +21,7 @@ import { NativeSignInError, lovable } from "@/integrations/lovable";
 import { useSession, signIn, signOut, signUp } from "@/lib/supabase-auth";
 import { ApiError, getAppLinks, listBooks, type ListBooksOutput } from "@/lib/api.gen";
 import { Button } from "@/components/ui/Button";
+import { GlassButton } from "@/components/ui/GlassButton";
 import { Text } from "@/components/ui/Text";
 import { EmptyState } from "@/components/native/EmptyState";
 import { HeaderActions } from "@/components/native/HeaderActions";
@@ -78,10 +80,19 @@ function SignInScreen() {
   };
 
   const onEmail = async () => {
+    if (busy) return;
     Keyboard.dismiss();
-    setBusy(true);
     setError(null);
     setNote(null);
+    if (!email.trim()) {
+      setError("Enter your email address to continue.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Use a password with at least six characters.");
+      return;
+    }
+    setBusy(true);
     try {
       if (mode === "signup") {
         await signUp(email.trim(), password);
@@ -105,7 +116,15 @@ function SignInScreen() {
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: space.margin, paddingTop: insets.top + space.group, paddingBottom: insets.bottom + space.group }}
       >
         <View className="w-full max-w-[500px] self-center">
-          <Text className="mb-6 text-[12px] font-semibold uppercase tracking-[2.4px] text-primary">Marginal</Text>
+          <View className="mb-6 flex-row items-center gap-3">
+            <Image
+              source={require("../assets/marginal-icon.png")}
+              contentFit="cover"
+              accessible={false}
+              style={{ width: 38, height: 38, borderRadius: 10 }}
+            />
+            <Text className="text-[12px] font-semibold uppercase tracking-[2.4px] text-primary">Marginal</Text>
+          </View>
           <Text
             className="text-[34px] leading-[42px] text-foreground"
             style={{ fontFamily: Platform.OS === "android" ? "serif" : "Georgia" }}
@@ -165,9 +184,14 @@ function SignInScreen() {
           {error ? <Text accessibilityRole="alert" className="mt-3 text-sm text-destructive">{error}</Text> : null}
           {note ? <Text className="mt-3 text-sm leading-5 text-muted-foreground">{note}</Text> : null}
 
-          <Button className="mt-4 min-h-[52px]" onPress={() => void onEmail()} disabled={busy || !email.trim() || password.length < 6}>
-            {busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"}
-          </Button>
+          <View className="mt-4">
+            <GlassButton
+              label={busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"}
+              onPress={() => void onEmail()}
+              prominent
+              fullWidth
+            />
+          </View>
 
           <Pressable
             accessibilityRole="button"
@@ -183,7 +207,7 @@ function SignInScreen() {
             </Text>
           </Pressable>
           <Pressable accessibilityRole="button" className="mt-5 min-h-[44px] items-center justify-center active:opacity-70" onPress={() => router.push("/privacy")}>
-            <Text className="text-sm text-muted-foreground">Privacy</Text>
+            <Text className="text-sm text-muted-foreground">Privacy policy</Text>
           </Pressable>
           <Text className="mt-4 text-center text-xs leading-5 text-muted-foreground">
             Your Marginal library and reading place sync with the web app.

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HeaderActions } from "@/components/native/HeaderActions";
 import { Text } from "@/components/ui/Text";
+import { useSession } from "@/lib/supabase-auth";
 import { space } from "@/lib/theme";
 
 const sections = [
@@ -25,7 +26,11 @@ const sections = [
   },
   {
     title: "Your choices",
-    body: "You can sign out from Account. You can delete your account there too; deletion removes the account and its Marginal data.",
+    body: "You can sign out from Account. Marginal does not automatically delete accounts after one year. To delete your account and its Marginal data, choose Delete account in Account.",
+  },
+  {
+    title: "Publisher and privacy contact",
+    body: "Marginal is published by Haru. For privacy questions, email harshil.arora205@gmail.com.",
   },
   {
     title: "Policy scope",
@@ -35,11 +40,12 @@ const sections = [
 
 export default function PrivacyScreen() {
   const router = useRouter();
+  const { session } = useSession();
   const insets = useSafeAreaInsets();
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ headerShown: true, headerLargeTitleEnabled: true, title: "Privacy" }} />
-      <HeaderActions actions={[{ icon: "person.circle", label: "Account", onPress: () => router.replace("/account") }]} />
+      <Stack.Screen options={{ headerShown: true, headerLargeTitleEnabled: true, title: "Privacy policy" }} />
+      {session ? <HeaderActions actions={[{ icon: "person.circle", label: "Account", onPress: () => router.replace("/account") }]} /> : null}
       <FlatList
         data={sections}
         keyExtractor={(item) => item.title}

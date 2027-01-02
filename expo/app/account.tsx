@@ -80,7 +80,7 @@ export default function AccountScreen() {
                 <View className="mt-4 rounded-card bg-secondary p-4">
                   <Text className="text-[16px] font-semibold text-foreground">Delete your account for good?</Text>
                   <Text className="mt-2 text-[14px] leading-5 text-muted-foreground">This cannot be undone. Your reading room and account will be removed.</Text>
-                  <Button className="mt-4 min-h-[52px]" disabled={busy} onPress={() => void deleteAccount()}>
+                  <Button variant="destructive" className="mt-4 min-h-[52px]" disabled={busy} onPress={() => void deleteAccount()}>
                     {busy ? "Deleting account…" : "Delete everything"}
                   </Button>
                   <Pressable accessibilityRole="button" className="mt-2 min-h-[44px] items-center justify-center active:opacity-70" disabled={busy} onPress={() => setConfirmDelete(false)}>

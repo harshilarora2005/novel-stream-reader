@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/public/app-links")({
         name: "getAppLinks",
         output: z.object({ libraryUrl: z.url() }),
         handler: async ({ request }) => {
-          const base = process.env.LOVABLE_SITE_URL || new URL(request.url).origin;
+          const base = process.env["LOVABLE_SITE_URL"] || new URL(request.url).origin;
           return { libraryUrl: new URL("/library?tab=shelf", base).toString() };
         },
       }),
