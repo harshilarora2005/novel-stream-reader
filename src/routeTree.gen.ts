@@ -18,6 +18,7 @@ import { Route as ApiReadingPositionRouteImport } from './routes/api/reading-pos
 import { Route as BookSlugRouteImport } from './routes/book.$slug'
 import { Route as ReadSlugRouteImport } from './routes/read.$slug'
 import { Route as ApiPublicAccountRouteImport } from './routes/api/public/account'
+import { Route as ApiPublicAppLinksRouteImport } from './routes/api/public/app-links'
 import { Route as ApiPublicBooksRouteImport } from './routes/api/public/books'
 import { Route as ApiPublicReadingPositionRouteImport } from './routes/api/public/reading-position'
 import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
@@ -70,6 +71,11 @@ const ApiPublicAccountRoute = ApiPublicAccountRouteImport.update({
   path: '/api/public/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicAppLinksRoute = ApiPublicAppLinksRouteImport.update({
+  id: '/api/public/app-links',
+  path: '/api/public/app-links',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicBooksRoute = ApiPublicBooksRouteImport.update({
   id: '/api/public/books',
   path: '/api/public/books',
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
   '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/app-links': typeof ApiPublicAppLinksRoute
   '/api/public/books': typeof ApiPublicBooksRouteWithChildren
   '/api/public/reading-position': typeof ApiPublicReadingPositionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
   '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/app-links': typeof ApiPublicAppLinksRoute
   '/api/public/books': typeof ApiPublicBooksRouteWithChildren
   '/api/public/reading-position': typeof ApiPublicReadingPositionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
   '/api/public/account': typeof ApiPublicAccountRoute
+  '/api/public/app-links': typeof ApiPublicAppLinksRoute
   '/api/public/books': typeof ApiPublicBooksRouteWithChildren
   '/api/public/reading-position': typeof ApiPublicReadingPositionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/book/$slug'
     | '/read/$slug'
     | '/api/public/account'
+    | '/api/public/app-links'
     | '/api/public/books'
     | '/api/public/reading-position'
     | '/api/public/version'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/book/$slug'
     | '/read/$slug'
     | '/api/public/account'
+    | '/api/public/app-links'
     | '/api/public/books'
     | '/api/public/reading-position'
     | '/api/public/version'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/book/$slug'
     | '/read/$slug'
     | '/api/public/account'
+    | '/api/public/app-links'
     | '/api/public/books'
     | '/api/public/reading-position'
     | '/api/public/version'
@@ -220,6 +232,7 @@ export interface RootRouteChildren {
   BookSlugRoute: typeof BookSlugRoute
   ReadSlugRoute: typeof ReadSlugRoute
   ApiPublicAccountRoute: typeof ApiPublicAccountRoute
+  ApiPublicAppLinksRoute: typeof ApiPublicAppLinksRoute
   ApiPublicBooksRoute: typeof ApiPublicBooksRouteWithChildren
   ApiPublicReadingPositionRoute: typeof ApiPublicReadingPositionRoute
   ApiPublicVersionRoute: typeof ApiPublicVersionRoute
@@ -288,6 +301,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/account'
       fullPath: '/api/public/account'
       preLoaderRoute: typeof ApiPublicAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/app-links': {
+      id: '/api/public/app-links'
+      path: '/api/public/app-links'
+      fullPath: '/api/public/app-links'
+      preLoaderRoute: typeof ApiPublicAppLinksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/books': {
@@ -383,6 +403,7 @@ const rootRouteChildren: RootRouteChildren = {
   BookSlugRoute: BookSlugRoute,
   ReadSlugRoute: ReadSlugRoute,
   ApiPublicAccountRoute: ApiPublicAccountRoute,
+  ApiPublicAppLinksRoute: ApiPublicAppLinksRoute,
   ApiPublicBooksRoute: ApiPublicBooksRouteWithChildren,
   ApiPublicReadingPositionRoute: ApiPublicReadingPositionRoute,
   ApiPublicVersionRoute: ApiPublicVersionRoute,

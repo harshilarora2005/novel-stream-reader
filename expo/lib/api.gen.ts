@@ -16,6 +16,13 @@ export function deleteMyAccount(input: DeleteMyAccountInput): Promise<DeleteMyAc
   return api.delete<DeleteMyAccountOutput>(`/api/public/account` + "?input=" + encodeURIComponent(JSON.stringify(input)));
 }
 
+export interface GetAppLinksOutput {
+  libraryUrl: string;
+}
+export function getAppLinks(): Promise<GetAppLinksOutput> {
+  return api.get<GetAppLinksOutput>(`/api/public/app-links`);
+}
+
 export interface GetBookInput {
   bookId: string;
 }

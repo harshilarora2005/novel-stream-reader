@@ -36,6 +36,28 @@
       }
     },
     {
+      "name": "getAppLinks",
+      "method": "GET",
+      "path": "/api/public/app-links",
+      "file": "src/routes/api/public/app-links.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "libraryUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "libraryUrl"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "getBook",
       "method": "GET",
       "path": "/api/public/books/$bookId",
@@ -589,6 +611,7 @@
     "src/lib/api-schemas/books.ts": "sha256:fda59aae87e9d3da587c110cf6be0642dc94c15983b31939304027b63d9c16da",
     "src/lib/supabase-auth-api.server.ts": "sha256:c86f204e028cd834405e3e73045f139f12f423650c89774eb2a4857ccac9904e",
     "src/routes/api/public/account.ts": "sha256:f003b67765dfab6882b84889c00972af5bdc61ca0aefecd70a0e63f14796a904",
+    "src/routes/api/public/app-links.ts": "sha256:84e5d16440518f599e31c549c107d7fa142d4090ff3096688d7a2265a15d873d",
     "src/routes/api/public/books.$bookId.chapters.$n.ts": "sha256:29bbc9164a5d7f54fe2da28f6a6ba3055ede3c7d222aea34eb58321681ba4827",
     "src/routes/api/public/books.$bookId.chapters.ts": "sha256:644650abaf66c3d6fa7a4ecdecbf81955ea2e3e89cb3848c9e37830859998e73",
     "src/routes/api/public/books.$bookId.ts": "sha256:ba8299e29d28a0b183788aee84d1099c9553b9461c490b7125cbbbc4baf3cc09",

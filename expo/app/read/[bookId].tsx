@@ -1,16 +1,18 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   FlatList,
-  type ViewToken,
+  type FlatListInstance,
+  type ListViewToken,
   Platform,
   Pressable,
   View,
+  type ViewInstance,
 } from "react-native";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
 import { HeaderActions } from "@/components/native/HeaderActions";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +22,8 @@ import { apiFetch } from "@/lib/lovable-api";
 import {
   paragraphIndexForPosition,
   parseSavedReadingPosition,
+  paragraphText,
+  positionForParagraphLocation,
   positionForParagraphIndex,
   resolveReadingPosition,
   type SavedReadingPosition,
@@ -29,7 +33,7 @@ import { space } from "@/lib/theme";
 
 type Book = GetBookOutput["book"];
 type Chapter = GetChapterOutput["chapter"];
-type Paragraph = { id: string; text: string };
+type Paragraph = { id: string; text?: string; imageUri?: string; alt?: string };
 
 export default function ReaderScreen() {
   const params = useLocalSearchParams();
@@ -47,7 +51,10 @@ export default function ReaderScreen() {
   const [offline, setOffline] = useState(false);
   const [fontSize, setFontSize] = useState(20);
   const [fontPreferenceReady, setFontPreferenceReady] = useState(false);
-  const listRef = useRef<FlatList<Paragraph>>(null);
+  const listRef = useRef<FlatListInstance>(null);
+  const viewportRef = useRef<ViewInstance>(null);
+  const rowRefs = useRef(new Map<number, ViewInstance>());
+  const activeParagraphIndex = useRef(0);
   const bookRef = useRef<Book | null>(null);
   const chapterRef = useRef<Chapter | null>(null);
   const currentPosition = useRef(0);
@@ -56,15 +63,27 @@ export default function ReaderScreen() {
   const positionReadyRef = useRef(false);
   const pendingRestore = useRef<number | null>(null);
   const restoreScheduled = useRef(false);
+  const restoreAttempts = useRef(0);
+  const restoreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const paragraphCount = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   paragraphCount.current = paragraphs.length;
-  const viewabilityCallback = useRef(({ viewableItems }: { viewableItems: ViewToken<Paragraph>[] }) => {
+  const viewabilityCallback = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.reduce<number | null>((index, token) => {
       if (!token.isViewable || typeof token.index !== "number") return index;
       return index === null ? token.index : Math.min(index, token.index);
     }, null);
-    if (first !== null) currentPosition.current = positionForParagraphIndex(first, paragraphCount.current);
+    if (first !== null) {
+      activeParagraphIndex.current = first;
+      currentPosition.current = positionForParagraphIndex(first, paragraphCount.current);
+    }
+    const target = pendingRestore.current === null ? null : paragraphIndexForPosition(pendingRestore.current, paragraphCount.current);
+    if (target !== null && viewableItems.some((token) => token.isViewable && token.index === target)) {
+      currentPosition.current = pendingRestore.current ?? 0;
+      pendingRestore.current = null;
+      restoreAttempts.current = 0;
+      positionReadyRef.current = true;
+    }
   });
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 5 }).current;
 
@@ -73,7 +92,6 @@ export default function ReaderScreen() {
   }, [router, session, sessionLoading]);
 
   useEffect(() => {
-    setFontPreferenceReady(false);
     if (!userId) return;
     AsyncStorage.getItem(`marginal-reader-font:${userId}`).then((stored) => {
       const size = Number(stored);
@@ -123,18 +141,22 @@ export default function ReaderScreen() {
   const persistRef = useRef(persistPosition);
   persistRef.current = persistPosition;
 
-  const restoreIfReady = useCallback(() => {
+  const attemptRestore = useCallback(() => {
     if (pendingRestore.current === null || restoreScheduled.current || paragraphCount.current === 0) return;
     restoreScheduled.current = true;
     requestAnimationFrame(() => {
       const pos = pendingRestore.current ?? 0;
       const index = paragraphIndexForPosition(pos, paragraphCount.current);
-      if (index === 0) listRef.current?.scrollToOffset({ offset: 0, animated: false });
-      else listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
-      currentPosition.current = pos;
-      pendingRestore.current = null;
       restoreScheduled.current = false;
-      positionReadyRef.current = true;
+      if (index === 0) {
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+        currentPosition.current = 0;
+        pendingRestore.current = null;
+        positionReadyRef.current = true;
+        return;
+      }
+      restoreAttempts.current += 1;
+      listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
     });
   }, []);
 
@@ -146,6 +168,7 @@ export default function ReaderScreen() {
     setOffline(false);
     positionReadyRef.current = false;
     pendingRestore.current = null;
+    restoreAttempts.current = 0;
     try {
       let nextBook: Book | null = null;
       try {
@@ -193,12 +216,18 @@ export default function ReaderScreen() {
         if (!nextChapter) throw reason;
       }
       if (sequence !== loadSequence.current || !nextChapter) return;
+      setLoading(false);
       setChapter(nextChapter);
       chapterRef.current = nextChapter;
       currentPosition.current = chosen.n === nextChapter.n ? chosen.pos : 0;
       lastTimestamp.current = Math.max(chosen.t, localPosition?.t ?? 0, nextBook.lastReadAt ? Date.parse(nextBook.lastReadAt) || 0 : 0);
       pendingRestore.current = currentPosition.current;
-      setParagraphs(paragraphsFrom(nextChapter.content, nextChapter.contentHtml).map((text, index) => ({ id: `${nextChapter.id}:${index}`, text })));
+      setParagraphs(paragraphText(nextChapter.content, nextChapter.contentHtml).map((block, index) => ({
+        id: `${nextChapter.id}:${block.id ?? index}`,
+        text: block.text,
+        imageUri: block.imageUri,
+        alt: block.alt,
+      })));
     } catch (reason) {
       if (sequence !== loadSequence.current) return;
       setError(reason instanceof ApiError && reason.status === 401 ? "Sign in again to continue reading." : "Couldn’t open this chapter. Check your connection and try again.");
@@ -225,9 +254,20 @@ export default function ReaderScreen() {
     return () => subscription.remove();
   }, []);
 
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const onScroll = () => {
     if (!positionReadyRef.current) return;
-    void event;
+    requestAnimationFrame(() => {
+      const paragraphIndex = activeParagraphIndex.current;
+      const row = rowRefs.current.get(paragraphIndex);
+      if (!row || !viewportRef.current || paragraphCount.current === 0) return;
+      viewportRef.current.measureInWindow((_x, viewportTop, _width, viewportHeight) => {
+        row.measureInWindow((_rowX, rowTop, _rowWidth, rowHeight) => {
+          const readingLine = viewportTop + viewportHeight * 0.15;
+          const within = rowHeight > 0 ? (readingLine - rowTop) / rowHeight : 0;
+          currentPosition.current = positionForParagraphLocation(paragraphIndex, within, paragraphCount.current);
+        });
+      });
+    });
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void persistRef.current(false), 900);
   };
@@ -292,74 +332,67 @@ export default function ReaderScreen() {
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ headerShown: true, headerLargeTitleEnabled: false, title: book?.title ?? "Reading" }} />
       <HeaderActions actions={[{ icon: "list.bullet", label: "Chapters", onPress: () => router.push({ pathname: "/book/[bookId]", params: { bookId } }) }]} />
-      <FlatList
-        key={chapter ? `${bookId}:${chapter.n}` : `${bookId}:loading`}
-        ref={listRef}
-        data={paragraphs}
-        keyExtractor={(paragraph) => paragraph.id}
-        renderItem={({ item }) => (
-          <Text
-            className="mb-6 text-foreground"
-            style={{ fontFamily: Platform.OS === "android" ? "serif" : "Georgia", fontSize, lineHeight: Math.round(fontSize * 1.65) }}
-          >
-            {item.text}
-          </Text>
-        )}
-        ListHeaderComponent={header}
-        ListFooterComponent={footer}
-        ListEmptyComponent={empty}
-        onLayout={restoreIfReady}
-        onContentSizeChange={restoreIfReady}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-        }}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={viewabilityCallback.current}
-        onScroll={onScroll}
-        scrollEventThrottle={32}
-        onScrollEndDrag={() => {
-          if (positionReadyRef.current) void persistRef.current(false);
-        }}
-        onMomentumScrollEnd={() => {
-          if (positionReadyRef.current) void persistRef.current(false);
-        }}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: space.margin, paddingTop: space.group, paddingBottom: insets.bottom + space.pause }}
-      />
+      <View ref={viewportRef} collapsable={false} className="flex-1">
+        <FlatList
+          key={chapter ? `${bookId}:${chapter.n}` : `${bookId}:loading`}
+          ref={listRef}
+          data={paragraphs}
+          extraData={fontSize}
+          keyExtractor={(paragraph) => paragraph.id}
+          renderItem={({ item, index }) => (
+            <View
+              ref={(node) => {
+                if (node) rowRefs.current.set(index, node);
+                else rowRefs.current.delete(index);
+              }}
+              collapsable={false}
+            >
+              {item.imageUri ? (
+                <Image
+                  source={{ uri: item.imageUri }}
+                  contentFit="contain"
+                  accessibilityLabel={item.alt ?? "Book illustration"}
+                  style={{ width: "100%", height: 320, marginBottom: space.group }}
+                />
+              ) : (
+                <Text
+                  className="mb-6 text-foreground"
+                  style={{ fontFamily: Platform.OS === "android" ? "serif" : "Georgia", fontSize, lineHeight: Math.round(fontSize * 1.65) }}
+                >
+                  {item.text}
+                </Text>
+              )}
+            </View>
+          )}
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          ListEmptyComponent={empty}
+          onLayout={attemptRestore}
+          onContentSizeChange={attemptRestore}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+            if (restoreAttempts.current < 8) {
+              if (restoreTimer.current) clearTimeout(restoreTimer.current);
+              restoreTimer.current = setTimeout(() => attemptRestore(), 120);
+            } else {
+              pendingRestore.current = null;
+              positionReadyRef.current = true;
+            }
+          }}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={viewabilityCallback.current}
+          onScroll={onScroll}
+          scrollEventThrottle={32}
+          onScrollEndDrag={() => {
+            if (positionReadyRef.current) void persistRef.current(false);
+          }}
+          onMomentumScrollEnd={() => {
+            if (positionReadyRef.current) void persistRef.current(false);
+          }}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{ width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: space.margin, paddingTop: space.group, paddingBottom: insets.bottom + space.pause }}
+        />
+      </View>
     </View>
   );
-}
-
-function paragraphsFrom(content: string, contentHtml: string | null): string[] {
-  let text = content.trim();
-  if (!text && contentHtml) text = contentHtml;
-  if (/<[a-z][\s\S]*>/i.test(text)) {
-    text = text
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(?:p|div|li|blockquote|h[1-6]|section)>/gi, "\n\n")
-      .replace(/<[^>]*>/g, "")
-      .replace(/&nbsp;|&#160;/gi, " ")
-      .replace(/&amp;/gi, "&")
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'")
-      .replace(/&lt;/gi, "<")
-      .replace(/&gt;/gi, ">");
-  }
-  text = text.replace(/\r/g, "").trim();
-  if (!text) return [];
-  const blocks = text.split(/\n\s*\n+/).map((value) => value.trim()).filter(Boolean);
-  if (blocks.length > 1) return blocks;
-  const lines = text.split(/\n+/).map((value) => value.trim()).filter(Boolean);
-  if (lines.length > 1) return lines;
-  const one = lines[0] ?? text;
-  const chunks: string[] = [];
-  let rest = one;
-  while (rest.length > 1100) {
-    let edge = rest.lastIndexOf(" ", 1100);
-    if (edge < 700) edge = 1100;
-    chunks.push(rest.slice(0, edge).trim());
-    rest = rest.slice(edge).trim();
-  }
-  if (rest) chunks.push(rest);
-  return chunks;
 }

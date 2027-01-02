@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test";
 
 import {
   paragraphIndexForPosition,
+  positionForParagraphLocation,
+  blocksFromHtml,
   parseSavedReadingPosition,
+  paragraphText,
   positionForParagraphIndex,
   resolveReadingPosition,
 } from "./reader-position";
@@ -42,7 +45,37 @@ describe("mobile reading position", () => {
 
   it("round-trips saved positions through the chapter's paragraph index", () => {
     expect(paragraphIndexForPosition(0.5, 9)).toBe(4);
-    expect(positionForParagraphIndex(4, 9)).toBe(0.5);
+    expect(positionForParagraphLocation(4, 0.5, 9)).toBe(0.5);
+    expect(positionForParagraphIndex(4, 9)).toBe(4 / 9);
     expect(paragraphIndexForPosition(1, 0)).toBe(0);
+  });
+
+  it("keeps separated rich-text paragraphs as distinct reader positions", () => {
+    expect(blocksFromHtml("<div><p>First line.</p><p>Second <em>marked</em> line.</p></div>")).toEqual([
+      { id: "0", text: "First line." },
+      { id: "1", text: "Second marked line." },
+    ]);
+  });
+
+  it("uses formatted chapter HTML when the plain-text chapter is empty", () => {
+    expect(paragraphText("", "<p>First.</p><p>Second.</p>").map((block) => block.text)).toEqual([
+      "First.",
+      "Second.",
+    ]);
+  });
+
+  it("uses rich HTML when saved plain text contains literal angle-bracket markup", () => {
+    expect(paragraphText("<p>First line.</p><p>Second line.</p>", null).map((block) => block.text)).toEqual([
+      "First line.",
+      "Second line.",
+    ]);
+  });
+
+  it("keeps chapter illustrations between their surrounding paragraphs", () => {
+    expect(blocksFromHtml('<p>Before.</p><figure><img src="https://reader.example/plate.png" alt="A small map"/></figure><p>After.</p>')).toEqual([
+      { id: "0", text: "Before." },
+      { id: "1", imageUri: "https://reader.example/plate.png", alt: "A small map" },
+      { id: "2", text: "After." },
+    ]);
   });
 });

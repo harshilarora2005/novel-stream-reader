@@ -17,13 +17,14 @@ import * as WebBrowser from "expo-web-browser";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { NativeSignInError, lovable } from "@/integrations/lovable";
-import { useSession, signIn, signUp } from "@/lib/supabase-auth";
-import { ApiError, listBooks, type ListBooksOutput } from "@/lib/api.gen";
+import { useSession, signIn, signOut, signUp } from "@/lib/supabase-auth";
+import { ApiError, getAppLinks, listBooks, type ListBooksOutput } from "@/lib/api.gen";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { EmptyState } from "@/components/native/EmptyState";
 import { HeaderActions } from "@/components/native/HeaderActions";
 import { BookCover } from "@/components/BookCover";
+import { clearReaderCache } from "@/lib/reader-cache";
 import { useThemeColors, space } from "@/lib/theme";
 
 type Book = ListBooksOutput["books"][number];
@@ -204,6 +205,11 @@ function ReadingHome({ userId }: { userId: string }) {
   const [offline, setOffline] = useState(false);
   const cacheKey = `marginal-library:${userId}`;
 
+  const onSignOut = async () => {
+    await clearReaderCache(userId);
+    await signOut();
+  };
+
   const load = useCallback(async () => {
     setError(null);
     setRefreshing(true);
@@ -293,7 +299,14 @@ function ReadingHome({ userId }: { userId: string }) {
     <EmptyState
       title="Your shelf is waiting"
       description="Books you add to Marginal on the web will appear here."
-      action={{ label: "Open Marginal on the web", onPress: () => void WebBrowser.openBrowserAsync("https://marginalreader.lovable.app/library?tab=shelf") }}
+      action={{ label: "Open your web library", onPress: () => void (async () => {
+        try {
+          const links = await getAppLinks();
+          await WebBrowser.openBrowserAsync(links.libraryUrl);
+        } catch {
+          setError("Couldn’t open your web library. Check your connection and try again.");
+        }
+      })() }}
     />
   ) : (
     <View className="h-3" />
@@ -302,7 +315,10 @@ function ReadingHome({ userId }: { userId: string }) {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ headerShown: true, headerLargeTitleEnabled: true, title: "Reading" }} />
-      <HeaderActions actions={[{ icon: "person.circle", label: "Account", onPress: () => router.push("/account") }]} />
+      <HeaderActions actions={[
+        { icon: "person.circle", label: "Account", onPress: () => router.push("/account") },
+        { icon: "rectangle.portrait.and.arrow.right", label: "Sign out", onPress: () => void onSignOut() },
+      ]} />
       {error && offline ? (
         <View className="px-margin pb-2">
           <Text className="text-sm text-muted-foreground">{error}</Text>

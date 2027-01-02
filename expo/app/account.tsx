@@ -1,13 +1,13 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HeaderActions } from "@/components/native/HeaderActions";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { deleteMyAccount } from "@/lib/api.gen";
+import { clearReaderCache } from "@/lib/reader-cache";
 import { signOut, useSession } from "@/lib/supabase-auth";
 import { space } from "@/lib/theme";
 
@@ -23,30 +23,8 @@ export default function AccountScreen() {
     setBusy(true);
     setDeleteError(null);
     try {
-      let slugs: string[] = [];
-      if (session?.user.id) {
-        const rawLibrary = await AsyncStorage.getItem(`marginal-library:${session.user.id}`).catch(() => null);
-        if (rawLibrary) {
-          try {
-            const library = JSON.parse(rawLibrary) as { books?: { slug?: unknown }[] };
-            slugs = (library.books ?? []).flatMap((book) => typeof book.slug === "string" ? [book.slug] : []);
-          } catch {
-            slugs = [];
-          }
-        }
-      }
       await deleteMyAccount({ confirm: "delete" });
-      if (session?.user.id) {
-        const keys = await AsyncStorage.getAllKeys();
-        const ownedPrefixes = [
-          `marginal-library:${session.user.id}`,
-          `marginal-book:${session.user.id}:`,
-          `marginal-chapter:${session.user.id}:`,
-          `marginal-reader-font:${session.user.id}`,
-        ];
-        const ownedPositionKeys = new Set(slugs.map((slug) => `marginal-pos:${slug}`));
-        await AsyncStorage.multiRemove(keys.filter((key) => ownedPrefixes.some((prefix) => key.startsWith(prefix)) || ownedPositionKeys.has(key)));
-      }
+      if (session?.user.id) await clearReaderCache(session.user.id);
       await signOut();
       router.replace("/account-deleted");
     } catch {
@@ -61,10 +39,10 @@ export default function AccountScreen() {
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ headerShown: true, headerLargeTitleEnabled: true, title: "Account" }} />
       <HeaderActions actions={[{ icon: "book", label: "Reading", onPress: () => router.replace("/") }]} />
-      <FlatList
-        data={[]}
-        renderItem={() => null}
-        ListHeaderComponent={
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: space.margin, paddingTop: space.inset, paddingBottom: insets.bottom + space.pause }}
+      >
           <View className="pt-4">
             <Text className="mb-3 text-[13px] font-semibold uppercase tracking-[1.4px] text-muted-foreground">Marginal account</Text>
             <View className="border-b border-border py-5">
@@ -81,7 +59,17 @@ export default function AccountScreen() {
               <Text className="text-[16px] text-foreground">Privacy policy</Text>
               <Text className="text-[14px] text-primary">Read</Text>
             </Pressable>
-            <Button className="mt-8 min-h-[52px]" variant="tinted" onPress={() => void signOut().then(() => router.replace("/"))}>Sign out</Button>
+            <Button
+              className="mt-8 min-h-[52px]"
+              variant="tinted"
+              onPress={() => void (async () => {
+                if (session?.user.id) await clearReaderCache(session.user.id);
+                await signOut();
+                router.replace("/");
+              })()}
+            >
+              Sign out
+            </Button>
             <View className="mt-8 border-t border-border pt-7">
               <Text className="text-[16px] font-semibold text-foreground">Delete account</Text>
               <Text className="mt-2 text-[14px] leading-5 text-muted-foreground">
@@ -105,12 +93,8 @@ export default function AccountScreen() {
                 </Button>
               )}
             </View>
-            <View style={{ height: insets.bottom + space.pause }} />
           </View>
-        }
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: space.margin }}
-      />
+      </ScrollView>
     </View>
   );
 }

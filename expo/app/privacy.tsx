@@ -25,7 +25,7 @@ const sections = [
   },
   {
     title: "Your choices",
-    body: "You can sign out from Account. You can delete your account there too; deletion removes the account and its Marginal data. For a privacy question, contact Marginal through its published website.",
+    body: "You can sign out from Account. You can delete your account there too; deletion removes the account and its Marginal data.",
   },
   {
     title: "Policy scope",
